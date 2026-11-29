@@ -33,7 +33,9 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "bash \"$HOME/.claude/statusline-command.sh\""
+    "command": "ccstatusline",
+    "padding": 0,
+    "refreshInterval": 10
   },
   "language": "日本語",
   "effortLevel": "xhigh",
@@ -42,6 +44,9 @@
       "effortLevel": "high"
     },
     "claude-sonnet-5-5": {
+      "effortLevel": "high"
+    },
+    "claude-fable-5-2": {
       "effortLevel": "high"
     }
   },
