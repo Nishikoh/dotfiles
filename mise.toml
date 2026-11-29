@@ -58,7 +58,6 @@ mode = "0644"
 "~/.claude/settings.json" = { source = ".claude/settings.json", mode = "symlink" }
 "~/.claude-work/settings.json" = { source = ".claude/settings.json", mode = "symlink" }
 "~/.claude/skills/dev-lsp" = { source = ".claude/skills/dev-lsp", mode = "symlink" }
-"~/.claude/statusline-command.sh" = { source = ".claude/statusline-command.sh", mode = "symlink" }
 # ccstatusline は移行時のバックアップ (settings.json.v<N>.bak) をリンクの隣に作るので、ディレクトリではなくファイルをリンクする
 "~/.config/ccstatusline/settings.json" = { source = ".config/ccstatusline/settings.json", mode = "symlink" }
 # ~/.config/git には他のツール (omarchy など) が config を置くので、ディレクトリではなくファイルをリンクする
@@ -97,6 +96,8 @@ post-dotfiles = [
   # Codex の System 設定 (etc/codex/config.toml) で書き込み先に挙げる mise のデータディレクトリ (lazy のツールが入る)。
   # ツールを入れずに bootstrap したマシンでは作られないので作る ([bootstrap.directories] は root の持ち物にするので使わない)
   "mkdir -p \"$HOME/.local/share/mise\"",
+  # statusLine を ccstatusline にしてやめた ~/.claude/statusline-command.sh のリンクが既存のマシンに残るので、切れていたら消す
+  "f=\"$HOME/.claude/statusline-command.sh\"; if [ -L \"$f\" ] && [ ! -e \"$f\" ]; then rm \"$f\"; fi",
 ]
 # 選んだプリセット (conf.d/preset.toml) のリンクが切れていたら、すべてのツールを入れてしまう前に止める。
 # リンクが切れると mise は何も言わずに許可リストなしに戻るため

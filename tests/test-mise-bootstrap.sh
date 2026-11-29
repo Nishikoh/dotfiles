@@ -126,7 +126,7 @@ mise bootstrap --from /src --from-dir "$dotfiles" --yes $SKIP_ARGS
 
 echo "::: check dotfiles"
 for f in .gitconfig .vimrc .zshrc .config/git/ignore .config/helix .config/lazygit .config/mise .config/starship.toml .config/yazi \
-	.config/herdr/config.toml .config/ccstatusline/settings.json .claude/settings.json .claude/hooks .claude/statusline-command.sh .claude/skills/dev-lsp; do
+	.config/herdr/config.toml .config/ccstatusline/settings.json .claude/settings.json .claude/hooks .claude/skills/dev-lsp; do
 	test "$(readlink ~/"$f")" = "$dotfiles/$f" || { echo "NG: ~/$f -> $(readlink ~/"$f")"; exit 1; }
 done
 
@@ -592,7 +592,13 @@ if grep -F example2 "$dotfiles/mise.toml"; then
 fi
 
 echo "::: 2nd run: mise bootstrap (idempotent)"
+# 以前リンクしていた ~/.claude/statusline-command.sh (リポジトリから消した) が既存のマシンに残っていたら消す
+ln -s "$dotfiles/.claude/statusline-command.sh" ~/.claude/statusline-command.sh
 mise bootstrap --yes $SKIP_ARGS 2>&1 | tee /tmp/2nd-run.log
+if [ -L ~/.claude/statusline-command.sh ]; then
+	echo "NG: 切れた ~/.claude/statusline-command.sh のリンクが残っている"
+	exit 1
+fi
 # final hook が外しているツールを表示する
 grep -F "外しているツール: ${preset_line}" /tmp/2nd-run.log
 echo "::: OK"
