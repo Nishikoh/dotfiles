@@ -78,6 +78,7 @@ mise bootstrap
 - 置き換え先に実ファイル (例: 以前コピーした `~/.config/lazygit`) があると dotfiles の配置で止まる。中身がリポジトリと同じか、取り込み済みであることを確かめてから `mise bootstrap --force-dotfiles` (WSL では `mise -E wsl bootstrap --force-dotfiles`) で置き換える
 - 以前の手順で `~/.config/git` をディレクトリごとリポジトリにリンクしていたマシンでは、bootstrap がリンクを外して実ディレクトリに戻す (他のツールがリポジトリ側に書いた `config` などはそこへ移す)。`--dry-run` は hook を実行しないので、このようなマシンでは `~/.config/git/ignore` の衝突を報告して止まる
 - 以前の手順 (Argcfile.sh) で補完を生成したマシンでは、`~/setup/argc-completions` に残った生成物のせいで `--dry-run` が「local changes」で止まる。`mise bootstrap` は repos フェーズの前に生成物を git から無視させるので、そのまま実行してよい
+- 上流の argc-completions は 2026-11 に main が履歴ごと v2 に置き換わった。それより前に clone したマシンでは、`mise bootstrap` が repos フェーズの前に v2 の main に切り替える (v1 が `bin` に入れた `yq` なども消す)。手元に変更やコミットがあると切り替えずに止まるので、片付けるか `~/setup/argc-completions` を消してからやり直す。`99local.zsh` などの読み込みは以前の行のままでも動くが、`mise run setup:completion` が表示する 1 行 (`cache/init-shell/init-zsh.sh` を読む) に替えられる
 - codex: `~/.codex/config.toml` から [etc/codex/config.toml](etc/codex/config.toml) と重複するキーを取り除く。残すと `/etc/codex/config.toml` より優先される
 
 ## 日々の運用
