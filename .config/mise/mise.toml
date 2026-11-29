@@ -19,12 +19,14 @@ argc = "latest"
 yq = "latest"
 node = "latest"
 # jj = "latest"
-"aqua:worktrunk" = "latest"
+# 0.82.0 は署名した workflow の ref が aqua の期待と違い、cosign の検証で入らない。0.83.0 は入るが minimum_release_age (10d) で
+# 2026-12-01 まで選ばれず、latest だと 0.82.0 になる。2026-12-01 以降に latest に戻す
+"aqua:worktrunk" = "0.81.0"
 herdr = "latest"
 hunk = "latest"
 claude = "latest"
-# mise-completions-sync は入れたときと更新したときに zsh の補完を書き出す (置き場所は zsh/03completion.zsh の fpath)。
-# ほかのツールを入れても動かないので、そのツールの補完は次に mise-completions-sync を更新するか、misecompsync を手で実行するまで作られない
+# mise-completions-sync は zsh の補完を書き出す (置き場所は zsh/03completion.zsh の fpath)。入れたときと更新したときはここの postinstall で、
+# ほかのツールを入れたときは下の [hooks] の postinstall で書き出す
 "github:alltuner/mise-completions-sync" = { version = "latest", postinstall = "misecompsync --shell zsh" }
 
 # たまに使うツール (lazy)。bootstrap (mise install) と mise upgrade では入れず、最初にコマンドを実行したときに shim から入れる。
@@ -71,5 +73,7 @@ rust = { version = "latest", lazy = true }
 [settings]
 experimental = true
 
+# misecompsync が無い (最小構成のマシンなど) ときや失敗したときは警告が出るだけで、mise install は失敗しない。
+# --quiet は 0.5.21 から (minimum_release_age で 0.5.20 が選ばれると、知らない引数として失敗する)
 [hooks]
-postinstall = "misecompsync --quiet"
+postinstall = "misecompsync --shell zsh"
