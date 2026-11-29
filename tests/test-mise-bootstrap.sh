@@ -126,7 +126,7 @@ mise bootstrap --from /src --from-dir "$dotfiles" --yes $SKIP_ARGS
 
 echo "::: check dotfiles"
 for f in .gitconfig .vimrc .zshrc .config/git/ignore .config/helix .config/lazygit .config/mise .config/starship.toml .config/yazi \
-	.config/herdr/config.toml .claude/settings.json .claude/hooks .claude/statusline-command.sh .claude/skills/dev-lsp; do
+	.config/herdr/config.toml .config/ccstatusline/settings.json .claude/settings.json .claude/hooks .claude/statusline-command.sh .claude/skills/dev-lsp; do
 	test "$(readlink ~/"$f")" = "$dotfiles/$f" || { echo "NG: ~/$f -> $(readlink ~/"$f")"; exit 1; }
 done
 
@@ -156,7 +156,7 @@ echo "::: lazy のツール: 初回の実行で入るので、zsh の起動時�
 lazy_tools() { sed -nE "s/^\"?([^\" =]+)\"? = \\{.*lazy = true.*/\\1/p" .config/mise/mise.toml .config/mise/config.toml | LC_ALL=C sort -u; }
 test -n "$(lazy_tools)"
 # (pueue は terraform の hook から、go は go の hook から呼ぶが、例外として lazy にしている)
-for tool in starship zoxide fzf aqua:worktrunk argc eza delta gh jq lefthook typos rg yq hunk herdr fd bun uv claude codex; do
+for tool in starship zoxide fzf aqua:worktrunk argc eza delta gh jq lefthook typos rg yq hunk herdr fd bun uv claude codex npm:ccstatusline; do
 	if lazy_tools | grep -qxF "$tool"; then
 		echo "NG: $tool は zsh の起動時か、git・hook・ほかの設定から呼ぶので lazy にしない"
 		exit 1
@@ -277,7 +277,7 @@ if [[ -z "$SKIP_ARGS" ]]; then
 	test -z "$(git -C ~/setup/argc-completions status --porcelain)" || { git -C ~/setup/argc-completions status --short; exit 1; }
 	# .zshrc を読み込んだ対話シェルで、mise のツールが使えること (cargo はプリセットで外したツールなので無い)。
 	# cpz・rmz・xcp・pueue・ghalint・github-comment・terraform は lazy なので、ここでは shim があることを確かめている
-	zsh -i -c "command -v starship uv gh claude cpz rmz xcp pueue pueued ghalint github-comment terraform argc" </dev/null
+	zsh -i -c "command -v starship uv gh claude ccstatusline cpz rmz xcp pueue pueued ghalint github-comment terraform argc" </dev/null
 	if zsh -i -c "command -v cargo" </dev/null; then
 		echo "NG: 外した rust の cargo が PATH にある"
 		exit 1
@@ -649,8 +649,8 @@ if [[ -n "$SKIP_ARGS" ]]; then
 else
 	mise bootstrap --yes 2>&1 | tee /tmp/run.log
 	test "$(mise ls --current --no-header | awk "{ print \$1 }" | LC_ALL=C sort -u)" = "$minimal"
-	# リポジトリの設定が使うツール (Claude の hook、git の pager と認証) がある
-	zsh -i -c "command -v jq delta gh" </dev/null
+	# リポジトリの設定が使うツール (Claude の hook と statusLine、git の pager と認証) がある
+	zsh -i -c "command -v jq ccstatusline delta gh" </dev/null
 fi
 grep -F "設定元: プリセット minimal" /tmp/run.log
 zsh -i -c true </dev/null >/tmp/zsh.log 2>&1 || { cat /tmp/zsh.log; exit 1; }

@@ -25,6 +25,8 @@ node = "latest"
 herdr = "latest"
 hunk = "latest"
 claude = "latest"
+# Claude Code の statusLine (.claude/settings.json) が呼ぶ。設定は .config/ccstatusline/settings.json。npm.bun = true なので bun で入る
+"npm:ccstatusline" = "latest"
 # mise-completions-sync は zsh の補完を書き出す (置き場所は zsh/03completion.zsh の fpath)。入れたときと更新したときはここの postinstall で、
 # ほかのツールを入れたときは下の [hooks] の postinstall で書き出す
 "github:alltuner/mise-completions-sync" = { version = "latest", postinstall = "misecompsync --shell zsh" }

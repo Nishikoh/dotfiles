@@ -9,6 +9,7 @@
 | OS パッケージ・clone するリポジトリ・symlink する dotfiles・タスク | [mise.toml](mise.toml) |
 | WSL だけの差し替え | [mise.wsl.toml](mise.wsl.toml) ([.config/mise/miserc.toml](.config/mise/miserc.toml) が WSL のときに読み込む) |
 | インストールするツール | [.config/mise/](.config/mise/) (`~/.config/mise` にリンクされる)。既定で外すツール (プリセット) は `config.toml` の `disable_tools`、マシンごとの変更は `~/.config/mise/config.local.toml` ([マシンごとにツールを外す](#マシンごとにツールを外す)) |
+| Claude Code のステータスライン (ccstatusline) の設定 | [.config/ccstatusline/settings.json](.config/ccstatusline/settings.json) (`~/.config/ccstatusline/settings.json` にリンクされる) |
 | codex の設定 | [etc/codex/config.toml](etc/codex/config.toml) (`/etc/codex/config.toml` にコピーされる) |
 
 ## 新しいマシン
@@ -48,6 +49,7 @@ sudo chsh -s /usr/bin/zsh "$(id -un)"
 ```
 
 - 必要なら対話的なセットアップをする: `mise run setup:copilot` (GitHub へのログイン)、claude や codex などは初回起動時にログインする
+- Claude Code のステータスライン (ccstatusline) は powerline の区切り文字を使う。端末 (Windows Terminal など、表示する側) のフォントを Powerline 対応のもの (Nerd Font など) にする。使用量の表示は claude にログインしてから出る
 - gcloud など一部のツールは既定で入らない (bootstrap の最後に `外しているツール: ...` と表示される)。使うものは `mise run tools:enable` で入れる ([マシンごとにツールを外す](#マシンごとにツールを外す))
 - WSL では [.config/herdr/config.wsl.toml](.config/herdr/config.wsl.toml) を WSL 用 (ssh・画面描画・通知) に調整してコミットする。今は WSL 以外の設定のコピー
 
@@ -79,6 +81,7 @@ mise bootstrap
 - 以前の手順で `~/.config/git` をディレクトリごとリポジトリにリンクしていたマシンでは、bootstrap がリンクを外して実ディレクトリに戻す (他のツールがリポジトリ側に書いた `config` などはそこへ移す)。`--dry-run` は hook を実行しないので、このようなマシンでは `~/.config/git/ignore` の衝突を報告して止まる
 - 以前の手順 (Argcfile.sh) で補完を生成したマシンでは、`~/setup/argc-completions` に残った生成物のせいで `--dry-run` が「local changes」で止まる。`mise bootstrap` は repos フェーズの前に生成物を git から無視させるので、そのまま実行してよい
 - 上流の argc-completions は 2026-11 に main が履歴ごと v2 に置き換わった。それより前に clone したマシンでは、`mise bootstrap` が repos フェーズの前に v2 の main に切り替える (v1 が `bin` に入れた `yq` なども消す)。手元に変更やコミットがあると切り替えずに止まるので、片付けるか `~/setup/argc-completions` を消してからやり直す。`99local.zsh` などの読み込みは以前の行のままでも動くが、`mise run setup:completion` が表示する 1 行 (`cache/init-shell/init-zsh.sh` を読む) に替えられる
+- ccstatusline: 以前 `bun add -g ccstatusline` などで入れていたら、mise の版と二重になるので外す (`bun remove -g ccstatusline`)。`~/.config/ccstatusline/settings.json` が実ファイルなら、リポジトリに取り込んでから上の `--force-dotfiles` で置き換える
 - codex: `~/.codex/config.toml` から [etc/codex/config.toml](etc/codex/config.toml) と重複するキーを取り除く。残すと `/etc/codex/config.toml` より優先される
 
 ## 日々の運用
@@ -97,6 +100,7 @@ mise run dot:add ~/.config/foo
 
 - `etc/codex/config.toml` はコピーなので、編集したら `mise bootstrap` で反映する
 - symlink で配置したファイルは、`~/.config` 側で編集してもリポジトリに反映される
+- ccstatusline の設定は、端末で `ccstatusline` を実行して開く TUI で変える (保存するとリポジトリのファイルが書き換わる)。TUI は末尾に改行を付けずに保存するので、コミットの前に足す (コミット時の hook が止める)。ccstatusline の版が上がって設定の形式が変わると、読み込み時に変換され、TUI で保存したとき (移行が通知メッセージを足す版では、ステータスラインを表示したときにも) ファイルが書き換わる。`mise upgrade` の後に差分が出たら、中身を確かめてコミットする (TUI で保存したときは、元のファイルが `~/.config/ccstatusline/settings.json.v<N>.bak` に残る)。TUI の「Install to Claude Code」は `.claude/settings.json` も書き換える
 
 ## たまに使うツール (lazy)
 
@@ -155,7 +159,7 @@ cd ~/setup/dotfiles && ~/.local/bin/mise run tools:preset minimal
 ```
 
 - `tools:preset minimal` は `~/.config/mise/conf.d/preset.toml` (git に無視される) から `presets/minimal.toml` へ symlink を張る。プリセットの変更は `git pull` でそのまま反映される。`mise run tools:preset off` でやめる
-- 今の `minimal` は argc・aqua:worktrunk・bat・bun・claude・codex・delta・dust・eza・fzf・gh・helix・herdr・jq・lazygit・node・starship・uv・zoxide。jq・delta・gh はリポジトリの設定 (Claude の hook、git の pager と認証) が使うので外さない。このうち dust・lazygit は lazy なので、bootstrap では入らず、初めて実行したときに入る
+- 今の `minimal` は argc・aqua:worktrunk・bat・bun・claude・codex・delta・dust・eza・fzf・gh・helix・herdr・jq・lazygit・node・npm:ccstatusline・starship・uv・zoxide。jq・npm:ccstatusline・delta・gh はリポジトリの設定 (Claude の hook と statusLine、git の pager と認証) が使うので外さない。このうち dust・lazygit は lazy なので、bootstrap では入らず、初めて実行したときに入る
 - プリセットのファイルの名前を変えたり消したりしない。選んでいるマシンではリンクが切れ、mise は何も言わずに許可リストなしに戻る。bootstrap はツールを入れる前に止まるが、`mise upgrade` は止まらない
 - 一覧は置き換わる (足されない)。一覧に無いツールは、プロジェクトの `mise.toml` に書いてあっても使われない
 - 名前を間違えても mise は何も言わない。`tools:preset` は設定に無い名前を拒否し、テストですべてのプリセットの名前を確かめている

@@ -59,6 +59,8 @@ mode = "0644"
 "~/.claude-work/settings.json" = { source = ".claude/settings.json", mode = "symlink" }
 "~/.claude/skills/dev-lsp" = { source = ".claude/skills/dev-lsp", mode = "symlink" }
 "~/.claude/statusline-command.sh" = { source = ".claude/statusline-command.sh", mode = "symlink" }
+# ccstatusline は移行時のバックアップ (settings.json.v<N>.bak) をリンクの隣に作るので、ディレクトリではなくファイルをリンクする
+"~/.config/ccstatusline/settings.json" = { source = ".config/ccstatusline/settings.json", mode = "symlink" }
 # ~/.config/git には他のツール (omarchy など) が config を置くので、ディレクトリではなくファイルをリンクする
 "~/.config/git/ignore" = { source = ".config/git/ignore", mode = "symlink" }
 "~/.config/helix" = { source = ".config/helix", mode = "symlink" }
