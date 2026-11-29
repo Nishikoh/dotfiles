@@ -23,6 +23,9 @@ node = "latest"
 herdr = "latest"
 hunk = "latest"
 claude = "latest"
+# mise-completions-sync は入れたときと更新したときに zsh の補完を書き出す (置き場所は zsh/03completion.zsh の fpath)。
+# ほかのツールを入れても動かないので、そのツールの補完は次に mise-completions-sync を更新するか、misecompsync を手で実行するまで作られない
+"github:alltuner/mise-completions-sync" = { version = "latest", postinstall = "misecompsync --shell zsh" }
 
 # たまに使うツール (lazy)。bootstrap (mise install) と mise upgrade では入れず、最初にコマンドを実行したときに shim から入れる。
 # 入った後は mise upgrade で更新される。前もって入れるときは mise install --include-lazy (または mise install <tool>)。
@@ -67,3 +70,6 @@ rust = { version = "latest", lazy = true }
 
 [settings]
 experimental = true
+
+[hooks]
+postinstall = "misecompsync --quiet"

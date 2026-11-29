@@ -5,6 +5,10 @@
 # 補完スクリプトを fpath に置く (compinit より前に置く)
 # リポジトリの補完 (zsh/completions)。ツールが補完スクリプトを出せない claude など
 fpath=("${ZSH_CONFIG_PATH:-$HOME/setup/dotfiles/zsh}/completions" $fpath)
+# mise-completions-sync (misecompsync) が書き出す補完。パスは misecompsync の既定で、
+# MISE_COMPLETIONS_SYNC_HOME か MISE_COMPLETIONS_SYNC_ZSH_DIR を設定したらここも合わせる。
+# 後から先頭に足すほど優先されるので、同じ名前の補完はリポジトリのものよりこちらが、こちらより下のキャッシュのものが使われる
+fpath=(${XDG_DATA_HOME:-$HOME/.local/share}/mise-completions/zsh $fpath)
 
 # mise で入れたツールが出力する補完スクリプト。生成物はリポジトリではなくキャッシュに置き、
 # ツールが入れ替わったとき (パスが変わる mise upgrade と、mtime が変わる自己更新) だけ作り直す。
