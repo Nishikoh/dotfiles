@@ -693,6 +693,8 @@ check_git_dir() {
 echo "::: 既存マシン: bootstrap できる"
 mise bootstrap --yes --skip tools,task
 check_git_dir
+# main しか fetch しない以前の clone (--depth 1) でも、[bootstrap.repos] の ref (legacy-v1) に切り替わる
+test "$(git -C ~/setup/argc-completions rev-parse --abbrev-ref HEAD)" = legacy-v1
 mise bootstrap repos status --missing
 mise dot status --missing
 

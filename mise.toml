@@ -47,7 +47,9 @@ group = "root"
 mode = "0644"
 
 [bootstrap.repos]
-"~/setup/argc-completions" = { url = "https://github.com/sigoden/argc-completions.git" }
+# 上流の main は 2026-11 に履歴ごと v2 に置き換わり、setup:completion が使う scripts/download-tools.sh などが無くなった。
+# 旧構成は legacy-v1 に残っているので、v2 に移るまではそちらを使う
+"~/setup/argc-completions" = { url = "https://github.com/sigoden/argc-completions.git", ref = "legacy-v1" }
 "~/.vim/pack/github/start/copilot.vim" = { url = "https://github.com/github/copilot.vim.git" }
 "zsh/plugins/zsh-helix-mode" = { url = "https://github.com/Nishikoh/zsh-helix-mode.git", ref = "fix-utf-8-handling" }
 
@@ -75,7 +77,11 @@ mode = "0644"
 [bootstrap.hooks]
 # setup:completion の生成物で argc-completions が dirty になると repos フェーズが失敗するので、git から無視させる。
 # 以前の手順で生成物が残っているマシンのために repos の前に、新しく clone したときのために後にも実行する
-pre-repos = "sh '{{config_root}}/bootstrap/exclude-generated-files.sh'"
+pre-repos = [
+  "sh '{{config_root}}/bootstrap/exclude-generated-files.sh'",
+  # argc-completions の ref (legacy-v1) を、main しか fetch しない以前の clone でも checkout できるようにする
+  "sh '{{config_root}}/bootstrap/track-repo-branch.sh' \"$HOME/setup/argc-completions\" legacy-v1",
+]
 post-repos = "sh '{{config_root}}/bootstrap/exclude-generated-files.sh'"
 # 以前ディレクトリごとリンクしていた ~/.config/git などを実ディレクトリに戻す (dotfiles の配置がリポジトリのファイルを上書きしないように)
 pre-dotfiles = "bash '{{config_root}}/bootstrap/migrate-dir-links.sh' '{{config_root}}'"
