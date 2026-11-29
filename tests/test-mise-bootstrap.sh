@@ -267,7 +267,12 @@ if [[ -z "$SKIP_ARGS" ]]; then
 	zsh -i -c "jnv --version" </dev/null
 	mise ls --installed --no-header | grep -q "^jnv "
 	zsh -i -c "whence -p jnv" </dev/null | grep -F "/installs/jnv/"
-	test -f ~/setup/argc-completions/completions/lh.sh
+	# setup:completion が argc-completions の組み込みと lh の補完を作り、~/.zshrc (リポジトリへの symlink) は書き換えない
+	test -f ~/setup/argc-completions/cache/init-shell/init-zsh.sh
+	grep -qxF "    argv[0]=lefthook" ~/setup/argc-completions/completions/lh.sh
+	test ! -e ~/.zshrc.argc-completions.bak
+	# 組み込みを読み込むと、lh (zsh の関数) でも lefthook のサブコマンドが補完される
+	(cd ~/setup/dotfiles && zsh -i -c "source ~/setup/argc-completions/cache/init-shell/init-zsh.sh && argc --argc-compgen zsh \"\" lh ins" </dev/null) | grep "^install" >/dev/null
 	# 生成物で argc-completions が dirty になると、次回の repos フェーズが失敗する
 	test -z "$(git -C ~/setup/argc-completions status --porcelain)" || { git -C ~/setup/argc-completions status --short; exit 1; }
 	# .zshrc を読み込んだ対話シェルで、mise のツールが使えること (cargo はプリセットで外したツールなので無い)。
@@ -664,10 +669,23 @@ cd "$dotfiles"
 mise trust --quiet --all
 mise bootstrap --dry-run
 
+# argc-completions の v1 の clone (git clone --depth 1 で main だけを fetch する)。上流の main は v2 に置き換わったので、
+# v1 の main と同じ履歴の legacy-v1 を main として clone する
+clone_argc_v1() {
+	local dir="$1/setup/argc-completions"
+	git clone -q --depth 1 -b legacy-v1 --single-branch https://github.com/sigoden/argc-completions.git "$dir"
+	git -C "$dir" branch -m legacy-v1 main
+	git -C "$dir" config remote.origin.fetch +refs/heads/main:refs/remotes/origin/main
+	git -C "$dir" config branch.main.merge refs/heads/main
+	git -C "$dir" update-ref -d refs/remotes/origin/legacy-v1
+}
+
 echo "::: 既存マシン: 以前の手順の状態を用意する"
-# 補完の生成物が残った argc-completions
-git clone -q --depth 1 https://github.com/sigoden/argc-completions.git ~/setup/argc-completions
+# 補完の生成物と、v1 の scripts/download-tools.sh が bin に入れた yq が残った argc-completions
+clone_argc_v1 ~
 touch ~/setup/argc-completions/completions/lh.sh
+mkdir -p ~/setup/argc-completions/bin
+echo "v1 の yq" >~/setup/argc-completions/bin/yq
 # ~/.config/git がリポジトリへのディレクトリリンクで、他のツール (omarchy など) の config がリポジトリ側に書かれている
 mkdir -p ~/.config
 ln -s "$dotfiles/.config/git" ~/.config/git
@@ -693,10 +711,38 @@ check_git_dir() {
 echo "::: 既存マシン: bootstrap できる"
 mise bootstrap --yes --skip tools,task
 check_git_dir
-# main しか fetch しない以前の clone (--depth 1) でも、[bootstrap.repos] の ref (legacy-v1) に切り替わる
-test "$(git -C ~/setup/argc-completions rev-parse --abbrev-ref HEAD)" = legacy-v1
+# argc-completions の v1 の clone は v2 の main に切り替わり、v1 が bin に入れた yq は消える
+test "$(git -C ~/setup/argc-completions rev-parse --abbrev-ref HEAD)" = main
+test -f ~/setup/argc-completions/install.sh
+test ! -e ~/setup/argc-completions/bin/yq
+test -z "$(git -C ~/setup/argc-completions status --porcelain)"
 mise bootstrap repos status --missing
 mise dot status --missing
+
+echo "::: 既存マシン: legacy-v1 に固定していた argc-completions も v2 に切り替わり、手元に変更があれば切り替えずに止まる"
+fake_home=/tmp/fake-home-argc
+clone_argc_v1 "$fake_home"
+repo="$fake_home/setup/argc-completions"
+git -C "$repo" remote set-branches --add origin legacy-v1
+git -C "$repo" fetch -q origin legacy-v1
+git -C "$repo" checkout -q -b legacy-v1 --track origin/legacy-v1
+echo "local" >"$repo/local.txt"
+if HOME="$fake_home" sh bootstrap/migrate-argc-completions.sh; then
+	echo "NG: 変更がある argc-completions を切り替えた"
+	exit 1
+fi
+test -f "$repo/local.txt"
+test "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = legacy-v1
+rm "$repo/local.txt"
+HOME="$fake_home" sh bootstrap/migrate-argc-completions.sh
+test "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = main
+test -f "$repo/install.sh"
+# (set -e は ! を付けたコマンドでは止まらないので、test で確かめる)
+test -z "$(git -C "$repo" branch --list legacy-v1)"
+test -z "$(git -C "$repo" config --get-all remote.origin.fetch | grep -F legacy-v1 || true)"
+# 2 回目は何もしない
+test -z "$(HOME="$fake_home" sh bootstrap/migrate-argc-completions.sh 2>&1)"
+rm -rf "$fake_home"
 
 echo "::: 既存マシン: --force-dotfiles でもリポジトリのファイルを壊さない"
 mise bootstrap --yes --skip tools,task --force-dotfiles

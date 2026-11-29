@@ -22,13 +22,13 @@ task.run_auto_install = false
 "apt:vim" = "latest"
 "apt:build-essential" = "latest" # rust (cargo) のリンカ
 "apt:libatomic1" = "latest"      # mise の node が必要とする
-"apt:gawk" = "latest"            # argc-completions の生成に使う
+"apt:gawk" = "latest"            # argc-completions が補完に使う
 "pacman:zsh" = "latest"
 "pacman:git" = "latest"
 "pacman:curl" = "latest"
 "pacman:vim" = "latest"
 "pacman:base-devel" = "latest"   # rust (cargo) のリンカ
-"pacman:gawk" = "latest"         # argc-completions の生成に使う
+"pacman:gawk" = "latest"         # argc-completions が補完に使う
 
 # codex は ~/.codex/config.toml に trust などを書き込むので、共有設定は System 設定に置く。
 # ユーザー設定をリポジトリに symlink すると、codex の自動更新も Git の差分になる。
@@ -47,9 +47,8 @@ group = "root"
 mode = "0644"
 
 [bootstrap.repos]
-# 上流の main は 2026-11 に履歴ごと v2 に置き換わり、setup:completion が使う scripts/download-tools.sh などが無くなった。
-# 旧構成は legacy-v1 に残っているので、v2 に移るまではそちらを使う
-"~/setup/argc-completions" = { url = "https://github.com/sigoden/argc-completions.git", ref = "legacy-v1" }
+# 上流の main は 2026-11 に履歴ごと v2 に置き換わった。v1 の clone は pre-repos の migrate-argc-completions.sh で v2 に切り替える
+"~/setup/argc-completions" = { url = "https://github.com/sigoden/argc-completions.git" }
 "~/.vim/pack/github/start/copilot.vim" = { url = "https://github.com/github/copilot.vim.git" }
 "zsh/plugins/zsh-helix-mode" = { url = "https://github.com/Nishikoh/zsh-helix-mode.git", ref = "fix-utf-8-handling" }
 
@@ -79,8 +78,8 @@ mode = "0644"
 # 以前の手順で生成物が残っているマシンのために repos の前に、新しく clone したときのために後にも実行する
 pre-repos = [
   "sh '{{config_root}}/bootstrap/exclude-generated-files.sh'",
-  # argc-completions の ref (legacy-v1) を、main しか fetch しない以前の clone でも checkout できるようにする
-  "sh '{{config_root}}/bootstrap/track-repo-branch.sh' \"$HOME/setup/argc-completions\" legacy-v1",
+  # 生成物を無視させてから (残っていると変更があるとみなして止まる)、v1 の clone を v2 に切り替える
+  "sh '{{config_root}}/bootstrap/migrate-argc-completions.sh'",
 ]
 post-repos = "sh '{{config_root}}/bootstrap/exclude-generated-files.sh'"
 # 以前ディレクトリごとリンクしていた ~/.config/git などを実ディレクトリに戻す (dotfiles の配置がリポジトリのファイルを上書きしないように)
@@ -109,27 +108,30 @@ description = "mise bootstrap の宣言でカバーできないセットアッ�
 depends = ["setup:completion"]
 
 [tasks."setup:completion"]
-description = "argc-completions の補完スクリプトを生成する"
+description = "argc-completions をシェルに組み込むスクリプトと、lh の補完を作る"
 dir = "{{env.HOME}}/setup/argc-completions"
-# 生成はネットワークを使うので、argc-completions が更新されたときと、設定 (mise.toml) を変えたときだけ実行する
+# argc-completions が更新されたときと、設定 (mise.toml) を変えたときだけ実行する
 sources = [
   "{{env.HOME}}/setup/argc-completions/.git/HEAD",
   "{{env.HOME}}/setup/argc-completions/.git/refs/heads/*",
 ]
-outputs = ["{{env.HOME}}/setup/argc-completions/completions/lh.sh"]
+outputs = [
+  "{{env.HOME}}/setup/argc-completions/cache/init-shell/init-zsh.sh",
+  "{{env.HOME}}/setup/argc-completions/completions/lh.sh",
+]
+# v2 は補完スクリプトがリポジトリに入っているので、作るのはシェルに組み込むスクリプト (cache/init-shell/init-zsh.sh) と lh.sh だけ。
+# install.sh は使わない (依存の argc・gawk・jq・yq は mise と apt/pacman で入れる。rc に書き込むと ~/.zshrc (リポジトリへの symlink) が変わる)
 run = '''
-./scripts/download-tools.sh
+# 読み込みはマシンごとに 99local.zsh などで行うので、読み込む行を表示する
+bash scripts/init-shell.sh zsh
 
-argc generate git
-git restore completions/
-
-# 設定方法を表示するだけにする。端末から実行すると ~/.zshrc (リポジトリへの symlink) に追記するか聞いてくるため
-./scripts/setup-shell.sh zsh </dev/null
-
-# lefthook wrapperの補完を追加。lh.sh は outputs なので、途中で失敗しても「最新」と判定されないよう最後に置き換える。
+# lh (zsh/06func.zsh の lefthook のラッパー) の補完。lefthook.sh は補完のたびにコマンド自身 (argv[0]) を実行するが、
+# lh は zsh の関数で bash からは呼べないので、lefthook を実行させる。上流の lefthook.sh が変わって書き換えられなければ失敗させる。
+# lh.sh は outputs なので、途中で失敗しても「最新」と判定されないよう最後に置き換える。
 # 一時ファイルは clone の外に作る (clone に残ると repos フェーズが local changes で失敗する)
 tmp="$(mktemp)"
-sed -e 's|${argc__args\[0\]}|lefthook|g' completions/lefthook.sh >"$tmp"
+awk '$0 == "    argv+=(--generate-shell-completion)" { print "    argv[0]=lefthook" } { print }' completions/lefthook.sh >"$tmp"
+grep -qxF '    argv[0]=lefthook' "$tmp" || { rm -f "$tmp"; echo "completions/lefthook.sh が変わったので lh.sh を作れない" >&2; exit 1; }
 mv "$tmp" completions/lh.sh
 '''
 
