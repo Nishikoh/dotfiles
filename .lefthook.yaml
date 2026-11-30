@@ -28,17 +28,46 @@ test:
           echo "lint.parallel is not true."
           exit 1
         fi
-    lefthook-fix-commands-length:
+    lefthook-fix-commands-length: # fix.jobs は parallel-fix (言語ごとの formatter を並列) と text-fix (全テキストファイル) を順に動かす
       run: |
-        dump=$(bash tests/lefthook-dump.sh) || exit 1
-        if [ "$(echo "$dump" | yq '.fix.jobs | length')" -ne 1 ]; then
-          echo "fix.jobs length is not 1."
+        dump=$(bash tests/lefthook-dump.sh json) || exit 1
+        names=$(echo "$dump" | jq -c '[.fix.jobs[].name]') || exit 1
+        if [ "$names" != '["parallel-fix","text-fix"]' ]; then
+          echo "fix.jobs is not [parallel-fix, text-fix]: $names"
           exit 1
         fi
-        if [ "$(echo "$dump" | yq '.fix.jobs[0].group.jobs | length')" -lt 6 ]; then
-          echo "fix.jobs[0].group.jobs length is less than 6."
+        if [ "$(echo "$dump" | jq '.fix.jobs[0].group.jobs | length')" -lt 10 ]; then
+          echo "fix.jobs[0].group.jobs length is less than 10."
           exit 1
         fi
+        # parallel: false は既定値なので dump には出ない
+        if [ "$(echo "$dump" | jq '.fix.jobs[1].group.parallel')" = "true" ]; then
+          echo "fix.jobs[1].group.parallel is true."
+          exit 1
+        fi
+    lefthook-templates-defined: # run で使う {名前} が組み込みか templates にあること (無いとそのままシェルに渡って失敗する)
+      run: |
+        dump=$(bash tests/lefthook-dump.sh json) || exit 1
+        defined=$(echo "$dump" | jq -r '.templates // {} | keys[]') || exit 1
+        runs=$(echo "$dump" | jq -r '.. | objects | select(has("run")) | .run') || exit 1
+        # ${変数} はシェルの展開なので除く
+        used=$(echo "$runs" | grep -oE '(^|[^$])\{[a-z_]+\}' | sed -E 's/.*\{(.*)\}/\1/' | sort -u)
+        # 読み取りに失敗して何も見つからないまま通らないよう、使っているはずのテンプレートがあることも確かめる
+        if ! echo "$used" | grep -qxF each_dir; then
+          echo "run から each_dir が見つかりません (dump の読み取りに失敗している)"
+          exit 1
+        fi
+        status=0
+        for name in $used; do
+          case "$name" in
+          files | staged_files | push_files | all_files | cmd | lefthook_job_name) continue ;;
+          esac
+          if ! echo "$defined" | grep -qxF "$name"; then
+            echo "templates に $name がありません"
+            status=1
+          fi
+        done
+        exit $status
     lefthook-no-files: # 全体にfilesがオーバーライドされていないか確認
       run: |
         dump=$(bash tests/lefthook-dump.sh) || exit 1

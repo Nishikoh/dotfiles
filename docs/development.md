@@ -73,6 +73,17 @@ grep -E '^(=====|:::|NG)' /tmp/bootstrap-test.log   # 出力が多いので区�
 
 - `lefthook run test` は `lefthook/*.yaml` を `lh` と同じく取り込んだ設定を検査する ([tests/lefthook-dump.sh](../tests/lefthook-dump.sh))
 - worktree などで `lh` を実行しない。マシンごとの `.lefthook-local.yaml` が作られ、コミット時に `lefthook/*.yaml` の linter が動くようになる
+- `bash tests/test-lefthook-lint.sh` は Docker で `lefthook/*.yaml` を取り込んだリポジトリを作り、mise を activate していない PATH でコミットして、各ジョブが悪い例で失敗し、良い例と `lh run fix` で直したものを通すことを確かめる。lazy のツールを毎回入れ直すので、何度も繰り返さない (go・rust・terraform・k8s は含めていない)
+- ジョブを足したら、悪い例が「そのジョブで」失敗することを確かめる。ツールが入らなかったときも同じジョブが失敗するので、テストは mise のエラーが出たら止める
+- lefthook 2.x で確かめたこと:
+  - `exclude` は glob だけ。正規表現の文字列は何にもマッチしない
+  - `glob` の `*` は `/` にもマッチする (`*.sh` は下の階層にもマッチする)。先頭が文字のパターン (`[Dd]ockerfile*`) はルート直下にしかマッチしない
+  - `files` を設定していないジョブで `{files}` を使うと、ジョブは常にスキップされる
+  - `file_types` の `text/x-shellscript` は shebang で判定し、zsh も含む。`symlink` は切れたリンクを含まない (`{staged_files}` から落ちる)
+  - `templates` は extends したファイルでも使えるが、`{staged_files}` などを展開した後に置き換わる (テンプレートの中の `{staged_files}` は展開されない)。そのためテンプレートではシェル関数を定義し、ファイルは引数で渡す
+  - `rc` は `lefthook run` では読まれず、`lefthook install` が hook スクリプトに埋め込む。シェルの変数は hook の実行時に展開される
+  - `parallel: false` は既定値なので `lefthook dump` に出ない
+- mise の lazy の shim は、コマンドの引数の `--offline` を mise 自身の指定と取り違え、初めての実行でツールを入れられない (zizmor は `ZIZMOR_OFFLINE` で指定する)
 
 ## CI
 

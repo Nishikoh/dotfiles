@@ -1,0 +1,7 @@
+# rumdl (Markdown の linter。lefthook/markdown.yaml) の既定の設定。~/.config/rumdl/rumdl.toml にリンクされ、
+# プロジェクトに設定 (.rumdl.toml・.markdownlint.json など) が無いときに使われる
+[global]
+disable = [
+  "MD013", # 行の長さは制限しない (日本語の文は折り返さずに書く)
+  "MD076", # リスト項目の間の空行をそろえない (詰めたリストの途中にコードブロックを置くことがある)
+]

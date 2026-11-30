@@ -1,10 +1,62 @@
+# lefthook/*.yaml は、各リポジトリで lh (zsh/06func.zsh) が作る .lefthook-local.yaml の extends で取り込まれる。
+# - lint: lh run lint で全体を検査する (pre-commit も同じ内容。unstable のタグは pre-commit では除く)
+# - fix: lh run fix で直す。fix.jobs の parallel-fix の group にジョブを足す (名前が同じ group はマージされる)
+# - ツールは mise exec ではなく裸のコマンド名で呼ぶ。ツールは .config/mise/mise.toml に宣言し、多くは lazy にする
+#   (初めて hook から呼ばれたときに mise の shim が入れる)。プロジェクトの mise.toml でバージョンを決めていればそちらが使われる
+# - mise を activate していない環境から hook が動いても shim が見つかるよう、rc (lefthook/rc.sh) で PATH を補う。
+#   rc は hook スクリプトに埋め込まれるので、シェルで展開できる書き方にする (ORIGIN_DOTFILES_DIR は lh が使う変数)
+rc: ${ORIGIN_DOTFILES_DIR:-$HOME/setup/dotfiles}/lefthook/rc.sh
+
+# テンプレートはすべてのファイルで使える。{staged_files} などを展開した後に置き換わるので、ファイルは関数の引数で渡す
+templates:
+  # 使い方: run の先頭に {each_dir} を書き、each_dir [-p] <コマンド>... -- {staged_files}
+  # ファイルのディレクトリごとにそこへ移ってコマンドを実行し、1 つでも失敗したら失敗する。-p で並列に動かす (出力はまとめて出す)。
+  # パッケージやモジュールの単位で動くツール (go vet・terraform validate など) に使う。コマンドの引数に ' は使えない
+  each_dir: |-
+    each_dir() {
+      parallel=false
+      if [ "$1" = -p ]; then
+        parallel=true
+        shift
+      fi
+      cmd=""
+      while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+        cmd="$cmd '$1'"
+        shift
+      done
+      shift
+      root=$(git rev-parse --show-toplevel)
+      logs=$(mktemp -d)
+      jobs=""
+      status=0
+      n=0
+      for dir in $(for file in "$@"; do dirname "$file"; done | sort -u); do
+        if [ "$parallel" = true ]; then
+          n=$((n + 1))
+          (cd "$root/$dir" && eval "$cmd") >"$logs/$n" 2>&1 &
+          jobs="$jobs $!:$n:$dir"
+        else
+          echo "== $dir"
+          (cd "$root/$dir" && eval "$cmd") || status=1
+        fi
+      done
+      for job in $jobs; do
+        rest=${job#*:}
+        echo "== ${rest#*:}"
+        wait "${job%%:*}" || status=1
+        cat "$logs/${rest%%:*}"
+      done
+      rm -rf "$logs"
+      return $status
+    }
+
 output:
   - execution_info
   - failure
 
 # ref
 # - https://github.com/mcereda/oam/blob/5b8a9f6e035709454cb43e5f9661b3d110a0ea5c/lefthook/markdown.yml#L14
-# https://pre-commit.com/hooks.html
+# - https://pre-commit.com/hooks.html (pre-commit-hooks の check-* を参考にしている)
 
 lint: &lint
   parallel: true
@@ -14,8 +66,10 @@ lint: &lint
   commands:
     typos:
       run: typos --force-exclude {staged_files}
-      exclude: &files .*\.(jpg|jpeg|png|gif|svg)$
-      file_types: &file_types text
+      file_types: text
+      exclude: &typos_exclude
+        - "*.svg"
+      fail_text: 誤りでない単語はプロジェクトの _typos.toml などで除外する
     block-branch: # block commit to main branch and master branch
       env:
         invalid_branches: main master develop
@@ -28,69 +82,133 @@ lint: &lint
           echo "use git worktree and switch branch"
           exit 1
         fi
-    end-of-file-fixer:
+    end-of-file-fixer: # テキストファイルの末尾に改行があるか (空のファイルは除く)
+      file_types: text
       run: |
-        for file in $(git diff --name-only --cached); do
-          if [ -f "$file" ]; then
-            if [ "$(tail -c 1 "$file" | wc -l)" -eq 0 ]; then
-              echo "File $file has no end of file newline"
-              exit 1
-            fi
+        status=0
+        for file in {staged_files}; do
+          if [ -s "$file" ] && [ "$(tail -c 1 "$file" | wc -l)" -eq 0 ]; then
+            echo "末尾に改行がありません: $file"
+            status=1
           fi
         done
+        exit $status
+      fail_text: lh run fix で直せる
     trailing-whitespace:
+      file_types: text
+      # Markdown は行末の空白 2 つが改行なので除く (rumdl の MD009 が見る)。diff は行末の空白に意味がある
+      exclude: &trailing_whitespace_exclude
+        - "*.md"
+        - "*.markdown"
+        - "*.diff"
+        - "*.patch"
       run: |
-        for file in $(git diff --name-only --cached); do
-          if [ -f "$file" ]; then
-            if rg " $" "$file"; then
-              echo "File $file has trailing whitespace"
-              exit 1
-            fi
+        status=0
+        for file in {staged_files}; do
+          if grep -nE '[[:blank:]]+$' "$file"; then
+            echo "行末に空白があります: $file"
+            status=1
           fi
         done
-    block-large-size-file:  # 容量が大きいファイルをコミットさせない
+        exit $status
+      fail_text: lh run fix で直せる
+    block-large-size-file: # 容量が大きいファイルをコミットさせない (stage した内容の大きさで判定する)
       run: |
-        for file in $(git diff --name-only --cached); do
-          if [ -f "$file" ]; then
-            if [ "$(du -k "$file" | cut -f 1)" -gt 1000 ]; then
-              echo "File $file is too large"
-              exit 1
-            fi
+        status=0
+        for file in {staged_files}; do
+          size=$(git cat-file -s ":$file" 2>/dev/null) || continue
+          if [ "$size" -gt 1024000 ]; then
+            echo "大きすぎるファイル ($((size / 1024)) KiB > 1000 KiB): $file"
+            status=1
           fi
         done
-    trivy:  # TODO: severityの設定
-      run: trivy fs --scanners vuln,secret,misconfig ./
-
+        exit $status
+    check-merge-conflict: # 解消し忘れた conflict のマーカー (======= は Markdown の見出しなどと区別できないので見ない)
+      file_types: text
+      run: |
+        status=0
+        for file in {staged_files}; do
+          if grep -nE '^(<<<<<<<|>>>>>>>|\|\|\|\|\|\|\|)( |$)' "$file"; then
+            echo "conflict のマーカーが残っています: $file"
+            status=1
+          fi
+        done
+        exit $status
+    check-case-conflict: # 大文字・小文字だけが違うパス (macOS や Windows では同じファイルになる)。ディレクトリも見る
+      run: |
+        conflicts=$(git ls-files | awk -F/ '{ p = $1; print p; for (i = 2; i <= NF; i++) { p = p "/" $i; print p } }' |
+          sort -u | sort -f | uniq -di)
+        if [ -n "$conflicts" ]; then
+          echo "大文字・小文字だけが違うパスがあります:"
+          echo "$conflicts"
+          exit 1
+        fi
+    check-executables-have-shebangs: # 実行権限のあるテキストファイルは #! で始める
+      file_types:
+        - text
+        - executable
+      run: |
+        status=0
+        for file in {staged_files}; do
+          if [ "$(head -c 2 "$file")" != "#!" ]; then
+            echo "実行権限があるのに #! で始まっていません (chmod -x するか shebang を書く): $file"
+            status=1
+          fi
+        done
+        exit $status
+    check-broken-symlinks: # stage したリンクの先があるか。lefthook は切れたリンクを {staged_files} に入れないので git で調べる
+      run: |
+        status=0
+        links=$(git -c core.quotePath=false diff --cached --diff-filter=ACMR --no-renames --raw | awk -F '\t' '{ split($1, m, " "); if (m[2] == "120000") print $2 }')
+        for file in $links; do
+          if [ ! -e "$file" ]; then
+            echo "リンク先がありません: $file -> $(readlink "$file")"
+            status=1
+          fi
+        done
+        exit $status
     detect-secrets:
-      run: mise exec gitleaks -- gitleaks git --staged
+      run: gitleaks git --pre-commit --staged --redact --no-banner
+    # 依存の脆弱性と設定ミス (Dockerfile・k8s・terraform など)。全体を調べて時間がかかり、変更と関係の無い指摘
+    # (素の Deployment でも HIGH が出る) でも失敗するので、コミットや push では動かさない (lh run lint で動く)
+    trivy:
+      tags: unstable
+      run: trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --exit-code 1 --quiet .
 
 pre-commit: *lint
 
+# 全テキストファイルを書き換えるので、言語ごとの formatter (parallel-fix) と同時に動かさない。
+# parallel-fix の後に直列で動かす (fix.jobs は上から順に動く。parallel-fix はほかのファイルで定義され、名前でマージされる)
 fix:
-  commands:
-    typos:
-      run: typos --force-exclude -w {staged_files}
-      exclude: *files
-      file_types: *file_types
-    end-of-file-fixer:
-      run: |
-        for file in {staged_files}; do
-          if [ -f "$file" ]; then
-            if [ "$(tail -c 1 "$file" | wc -l)" -eq 0 ]; then
-              echo "File $file has no end of file newline"
-              echo "Fixing $file"
-              echo >> "$file"
-            fi
-          fi
-        done
-    trailing-whitespace:
-      run: |
-        for file in {staged_files}; do
-          if [ -f "$file" ]; then
-            if rg " $" "$file"; then
-              echo "File $file has trailing whitespace"
-              echo "Fixing $file"
-              sed -i 's/[[:space:]]*$//' "$file"
-            fi
-          fi
-        done
+  jobs:
+    - name: parallel-fix
+      group:
+        parallel: true
+        jobs: []
+    - name: text-fix
+      group:
+        parallel: false
+        jobs:
+          - name: typos
+            run: typos --force-exclude -w {staged_files}
+            file_types: text
+            exclude: *typos_exclude
+          - name: end-of-file-fixer
+            file_types: text
+            run: |
+              for file in {staged_files}; do
+                if [ -s "$file" ] && [ "$(tail -c 1 "$file" | wc -l)" -eq 0 ]; then
+                  echo "Fixing $file"
+                  echo >> "$file"
+                fi
+              done
+          - name: trailing-whitespace
+            file_types: text
+            exclude: *trailing_whitespace_exclude
+            run: |
+              for file in {staged_files}; do
+                if grep -qE '[[:blank:]]+$' "$file"; then
+                  echo "Fixing $file"
+                  sed -i 's/[[:blank:]]*$//' "$file"
+                fi
+              done

@@ -1,3 +1,9 @@
+# GitHub Actions の workflow と action の検査。
+# - actionlint: 構文と式 (shellcheck があれば run: のスクリプトも見る)
+# - zizmor: セキュリティ (テンプレートの注入・認証情報の漏れなど)。ZIZMOR_OFFLINE で GitHub API を呼ばない
+#   (--offline と書くと、lazy の shim が mise 自身のオフラインの指定と取り違え、zizmor を入れられない)
+# - ghalint: permissions・timeout-minutes・persist-credentials などの方針
+# - pinact: action をコミットの SHA で固定しているか (--no-api で GitHub API を呼ばない)。lh run fix で固定する
 lint: &lint
   parallel: true
   skip:
@@ -6,11 +12,44 @@ lint: &lint
   commands:
     actionlint:
       tags: lint build
-      glob: &gh_file ".github/*/*.{yml,yaml}"
+      glob: &workflow_file ".github/workflows/*.{yml,yaml}"
       run: actionlint {staged_files}
-      # TODO: permission, timeout, etc.
-    # https://github.com/woodruffw/zizmor
-    # https://github.com/suzuki-shunsuke/ghalint
-    # https://github.com/suzuki-shunsuke/ghatm
+    zizmor:
+      glob: &gh_file
+        - ".github/workflows/*.{yml,yaml}"
+        - "action.{yml,yaml}"
+        - "*/action.{yml,yaml}"
+      run: zizmor {staged_files}
+      env:
+        ZIZMOR_OFFLINE: "true"
+    ghalint-run: # 引数を取らず .github/workflows の全体を見る
+      glob: *workflow_file
+      run: ghalint run
+    ghalint-act:
+      glob:
+        - "action.{yml,yaml}"
+        - "*/action.{yml,yaml}"
+      run: ghalint act {staged_files}
+    pinact:
+      glob: *gh_file
+      run: pinact run --fix=false --no-api {staged_files}
+      fail_text: lh run fix で直せる (GitHub API を使うので、制限に当たるときは GITHUB_TOKEN を設定する)
 
 pre-commit: *lint
+
+fix:
+  jobs:
+    - name: parallel-fix
+      group:
+        parallel: true
+        jobs:
+          - name: gh-actions-fix
+            group:
+              parallel: false
+              jobs:
+                - name: pinact
+                  glob: *gh_file
+                  run: pinact run {staged_files}
+                - name: ghatm # timeout-minutes の無いジョブに 30 分を設定する
+                  glob: *workflow_file
+                  run: ghatm set {staged_files}

@@ -1,3 +1,4 @@
+# cargo はクレート全体を見る。Cargo.toml が無いリポジトリ (rust のファイルが混じっているだけ) では動かさない
 lint: &lint
   parallel: true
   skip:
@@ -7,20 +8,17 @@ lint: &lint
     clippy:
       glob: &rs_file "*.rs"
       run: cargo clippy --all-targets --all-features -- -D warnings
-      skip: &is_exists # Cargo.tomlがない場合は、スキップする
-        - run: |
-            rg --files | rg Cargo.toml
-            if [ $? -ne 1 ]; then
-              exit 1
-            fi
-            exit 0
+      skip: &no_cargo
+        - run: test -z "$(git ls-files -- Cargo.toml '*/Cargo.toml')"
     cargo-check:
       glob: *rs_file
       run: cargo check --all-targets --all-features
-      skip: *is_exists
-    rustfmt:
+      skip: *no_cargo
+    rustfmt: # rustfmt を直接呼ぶと edition が 2015 になるので、Cargo.toml の edition を使う cargo fmt にする
       glob: *rs_file
-      run: rustfmt --check {staged_files}
+      run: cargo fmt --all --check
+      skip: *no_cargo
+      fail_text: lh run fix で直せる
 
 pre-commit: *lint
 
@@ -31,5 +29,6 @@ fix:
         parallel: true
         jobs:
           - name: rustfmt
-            run: rustfmt {staged_files}
+            run: cargo fmt --all
             glob: *rs_file
+            skip: *no_cargo

@@ -1,11 +1,24 @@
+# rumdl は markdownlint と同じルールを持つ (node が要らない)。プロジェクトの設定 (.rumdl.toml や .markdownlint.json など) が無いときは
+# ~/.config/rumdl/rumdl.toml (.config/rumdl/rumdl.toml) を使う
 lint: &lint
   parallel: true
   skip:
     - merge
     - rebase
   commands:
-    markdownlint:
-      glob: &md_file "*.md"
-      run: markdownlint {staged_files}
+    rumdl:
+      glob: &md_file "*.{md,markdown}"
+      run: rumdl check {staged_files}
+      fail_text: 一部は lh run fix で直せる
 
 pre-commit: *lint
+
+fix:
+  jobs:
+    - name: parallel-fix
+      group:
+        parallel: true
+        jobs:
+          - name: rumdl
+            glob: *md_file
+            run: rumdl check --fix {staged_files}

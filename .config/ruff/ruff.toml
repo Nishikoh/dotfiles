@@ -1,3 +1,5 @@
+# ruff の既定の設定。~/.config/ruff/ruff.toml にリンクされ、プロジェクトに設定 (pyproject.toml の [tool.ruff]・ruff.toml) が無いときに使われる
+# (lefthook/python.yaml の hook とエディタ)
 # TODO:
 # https://docs.astral.sh/ruff/configuration/#configuring-ruff
 # https://docs.astral.sh/ruff/rules/
@@ -48,7 +50,7 @@ select = [
   "I",
   "N",
   "UP",
-  "ANN", # 厳しければ除外
+  "ANN",   # 厳しければ除外
   "ASYNC",
   "S",
   "FBT",
@@ -88,6 +90,7 @@ ignore = [
   #"ERA001",
   "D",
   "TRY003",
+  "CPY",    # ファイルごとの著作権表示は書かない
   "INP",
   #"ANN",
   "TD",

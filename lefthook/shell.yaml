@@ -1,3 +1,39 @@
+# shellcheck と shfmt は sh・bash などの POSIX 系だけを見る (zsh は解析できない)。
+# 拡張子の無いスクリプト (bin/* など) も shebang で拾う。zsh は zsh -n で構文だけを見る
+
+# テンプレートは {staged_files} を展開した後に置き換わるので、ファイルは関数の引数で渡す。
+# 使い方: run の先頭に {sh_files} を書き、sh_files <コマンド>... -- {staged_files}
+# ファイルのうち sh・bash などのスクリプト (拡張子か shebang で判定。zsh は除く) だけをコマンドに渡す。無ければ何もしない
+templates:
+  sh_files: |-
+    sh_files() {
+      sep=0
+      for arg; do
+        sep=$((sep + 1))
+        [ "$arg" = -- ] && break
+      done
+      total=$#
+      i=0
+      found=0
+      for arg; do
+        i=$((i + 1))
+        if [ "$i" -lt "$sep" ]; then
+          set -- "$@" "$arg"
+          continue
+        fi
+        [ "$i" -eq "$sep" ] && continue
+        case "$arg" in
+        *.zsh) continue ;;
+        *.sh | *.bash | *.ksh | *.bats) ;;
+        *) head -n 1 "$arg" | grep -qE '^#!.*[/ ](bash|dash|ksh|mksh|sh)([[:space:]]|$)' || continue ;;
+        esac
+        set -- "$@" "$arg"
+        found=$((found + 1))
+      done
+      shift "$total"
+      [ "$found" -eq 0 ] || "$@"
+    }
+
 lint: &lint
   parallel: true
   skip:
@@ -5,8 +41,26 @@ lint: &lint
     - rebase
   commands:
     shellcheck:
-      glob: &sh_file "*.{sh,bash,zsh}"
-      run: shellcheck {staged_files}
+      file_types: text
+      run: |
+        {sh_files}
+        sh_files shellcheck -- {staged_files}
+    shfmt: # インデントなどは .editorconfig に従う
+      file_types: text
+      run: |
+        {sh_files}
+        sh_files shfmt -d -- {staged_files}
+      fail_text: lh run fix で直せる
+    zsh-syntax:
+      glob:
+        - "*.zsh"
+        - "{,*/}.z{shrc,shenv,profile,login,logout}"
+      run: |
+        status=0
+        for file in {staged_files}; do
+          zsh -n "$file" || status=1
+        done
+        exit $status
 
 pre-commit: *lint
 
@@ -15,7 +69,9 @@ fix:
     - name: parallel-fix
       group:
         parallel: true
-        jobs:  # CAUTION: アンカーを使ってDRYにしようとすると、他のジョブが上書きされてしまう
+        jobs: # CAUTION: アンカーを使ってDRYにしようとすると、他のジョブが上書きされてしまう
           - name: shfmt
-            run: shfmt -w {staged_files}
-            glob: *sh_file
+            file_types: text
+            run: |
+              {sh_files}
+              sh_files shfmt -w -- {staged_files}
