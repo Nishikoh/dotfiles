@@ -4,8 +4,9 @@
     [
       {
         "id": "2",
-        "type": "context-percentage",
-        "color": "ansi256:249"
+        "type": "custom-command",
+        "commandPath": "sh ~/.config/ccstatusline/usage-level.sh ctx",
+        "preserveColors": true
       },
       {
         "id": "815d3963-9fa8-4f65-a27d-d0325e2c17b4",
@@ -26,12 +27,9 @@
     [
       {
         "id": "7",
-        "type": "session-usage",
-        "color": "ansi256:249",
-        "numberFormat": {
-          "style": "compact"
-        },
-        "rawValue": false
+        "type": "custom-command",
+        "commandPath": "sh ~/.config/ccstatusline/usage-level.sh 5h",
+        "preserveColors": true
       },
       {
         "id": "9ed60108-10c0-4ceb-9119-4080c776dc3d",
@@ -57,11 +55,9 @@
       },
       {
         "id": "d08f2cb2-eae2-4376-a721-9758e9ed25b9",
-        "type": "weekly-usage",
-        "color": "ansi256:249",
-        "numberFormat": {
-          "style": "compact"
-        }
+        "type": "custom-command",
+        "commandPath": "sh ~/.config/ccstatusline/usage-level.sh weekly",
+        "preserveColors": true
       }
     ],
     [
