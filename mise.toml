@@ -58,8 +58,10 @@ mode = "0644"
 "~/.claude/settings.json" = { source = ".claude/settings.json", mode = "symlink" }
 "~/.claude-work/settings.json" = { source = ".claude/settings.json", mode = "symlink" }
 "~/.claude/skills/dev-lsp" = { source = ".claude/skills/dev-lsp", mode = "symlink" }
-# ccstatusline は移行時のバックアップ (settings.json.v<N>.bak) をリンクの隣に作るので、ディレクトリではなくファイルをリンクする
+# ccstatusline は移行時のバックアップ (settings.json.v<N>.bak) をリンクの隣に作るので、ディレクトリではなくファイルをリンクする。
+# mobile.json は狭い画面 (herdr のモバイル表示) 用で、.claude/settings.json の statusLine が幅を見て選ぶ
 "~/.config/ccstatusline/settings.json" = { source = ".config/ccstatusline/settings.json", mode = "symlink" }
+"~/.config/ccstatusline/mobile.json" = { source = ".config/ccstatusline/mobile.json", mode = "symlink" }
 # ~/.config/git には他のツール (omarchy など) が config を置くので、ディレクトリではなくファイルをリンクする
 "~/.config/git/ignore" = { source = ".config/git/ignore", mode = "symlink" }
 "~/.config/helix" = { source = ".config/helix", mode = "symlink" }
