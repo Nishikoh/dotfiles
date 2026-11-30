@@ -9,7 +9,7 @@
 | OS パッケージ・clone するリポジトリ・symlink する dotfiles・タスク | [mise.toml](mise.toml) |
 | WSL だけの差し替え | [mise.wsl.toml](mise.wsl.toml) ([.config/mise/miserc.toml](.config/mise/miserc.toml) が WSL のときに読み込む) |
 | インストールするツール | [.config/mise/](.config/mise/) (`~/.config/mise` にリンクされる)。既定で外すツール (プリセット) は `config.toml` の `disable_tools`、マシンごとの変更は `~/.config/mise/config.local.toml` ([マシンごとにツールを外す](#マシンごとにツールを外す)) |
-| Claude Code のステータスライン (ccstatusline) の設定 | [.config/ccstatusline/settings.json](.config/ccstatusline/settings.json) (`~/.config/ccstatusline/settings.json` にリンクされる) |
+| Claude Code のステータスライン (ccstatusline) の設定 | [.config/ccstatusline/settings.json](.config/ccstatusline/settings.json) (パソコン用)・[.config/ccstatusline/mobile.json](.config/ccstatusline/mobile.json) (狭い画面用) (`~/.config/ccstatusline/` にリンクされる) |
 | codex の設定 | [etc/codex/config.toml](etc/codex/config.toml) (`/etc/codex/config.toml` にコピーされる) |
 
 ## 新しいマシン
@@ -100,7 +100,8 @@ mise run dot:add ~/.config/foo
 
 - `etc/codex/config.toml` はコピーなので、編集したら `mise bootstrap` で反映する
 - symlink で配置したファイルは、`~/.config` 側で編集してもリポジトリに反映される
-- ccstatusline の設定は、端末で `ccstatusline` を実行して開く TUI で変える (保存するとリポジトリのファイルが書き換わる)。TUI は末尾に改行を付けずに保存するので、コミットの前に足す (コミット時の hook が止める)。ccstatusline の版が上がって設定の形式が変わると、読み込み時に変換され、TUI で保存したとき (移行が通知メッセージを足す版では、ステータスラインを表示したときにも) ファイルが書き換わる。`mise upgrade` の後に差分が出たら、中身を確かめてコミットする (TUI で保存したときは、元のファイルが `~/.config/ccstatusline/settings.json.v<N>.bak` に残る)。TUI の「Install to Claude Code」は `.claude/settings.json` も書き換える
+- ccstatusline の設定は、端末で `ccstatusline` を実行して開く TUI で変える (保存するとリポジトリのファイルが書き換わる)。TUI は末尾に改行を付けずに保存するので、コミットの前に足す (コミット時の hook が止める)。ccstatusline の版が上がって設定の形式が変わると、読み込み時に変換され、TUI で保存したとき (移行が通知メッセージを足す版では、ステータスラインを表示したときにも) ファイルが書き換わる。`mise upgrade` の後に差分が出たら、中身を確かめてコミットする (TUI で保存したときは、元のファイルが `~/.config/ccstatusline/settings.json.v<N>.bak` に残る)。TUI の「Install to Claude Code」は `.claude/settings.json` も書き換える (下の幅による切り替えが消える)
+- ステータスラインは端末の幅で設定を切り替える。`.claude/settings.json` の `statusLine.command` が、Claude Code の渡す `COLUMNS` が 64 以下 (herdr の `mobile_width_threshold` の既定値。これ以下で herdr がモバイル表示になる) のとき `mobile.json` を、それ以外は `settings.json` を読ませる。`mobile.json` が読めないときは `settings.json` を使う (無いパスを `--config` に渡すと、ccstatusline がそこに既定の設定を作るため)。パソコン用は 2 行、狭い画面用は 4 行 (大事な項目が各行の左端に来るように分ける) で、項目のまとまりと並び順 (コンテキスト・キャッシュ → 5 時間枠と週の使用量 → モデル・effort → リポジトリ・PR) はそろえている。狭い画面用を TUI で直すときは `ccstatusline --config ~/.config/ccstatusline/mobile.json` で開く。hook が要る widget (Skills) を足すと、TUI が足す hook (`<statusLine のコマンド> --hook`) はこの `sh -c` の形では ccstatusline に `--hook` が届かないので、コマンドを直す
 
 ## たまに使うツール (lazy)
 

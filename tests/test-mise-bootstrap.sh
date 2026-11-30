@@ -126,7 +126,7 @@ mise bootstrap --from /src --from-dir "$dotfiles" --yes $SKIP_ARGS
 
 echo "::: check dotfiles"
 for f in .gitconfig .vimrc .zshrc .config/git/ignore .config/helix .config/lazygit .config/mise .config/starship.toml .config/yazi \
-	.config/herdr/config.toml .config/ccstatusline/settings.json .claude/settings.json .claude/hooks .claude/skills/dev-lsp; do
+	.config/herdr/config.toml .config/ccstatusline/settings.json .config/ccstatusline/mobile.json .claude/settings.json .claude/hooks .claude/skills/dev-lsp; do
 	test "$(readlink ~/"$f")" = "$dotfiles/$f" || { echo "NG: ~/$f -> $(readlink ~/"$f")"; exit 1; }
 done
 

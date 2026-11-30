@@ -33,7 +33,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "ccstatusline",
+    "command": "sh -c 'f=\"$HOME/.config/ccstatusline/mobile.json\"; if [ \"${COLUMNS:-999}\" -le 64 ] 2>/dev/null && [ -r \"$f\" ]; then exec ccstatusline --config \"$f\"; fi; exec ccstatusline'",
     "padding": 0,
     "refreshInterval": 10
   },
