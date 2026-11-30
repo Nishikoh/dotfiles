@@ -49,7 +49,8 @@ sudo chsh -s /usr/bin/zsh "$(id -un)"
 ```
 
 - 必要なら対話的なセットアップをする: `mise run setup:copilot` (GitHub へのログイン)、claude や codex などは初回起動時にログインする
-- Claude Code のステータスライン (ccstatusline) は powerline の区切り文字を使う。端末 (Windows Terminal など、表示する側) のフォントを Powerline 対応のもの (Nerd Font など) にする。使用量の表示は claude にログインしてから出る
+- Claude Code のステータスライン (ccstatusline) は powerline を使わず、背景色なしの灰色の文字を罫線の `│` で区切る (目に優しいように、文字色は明るさの違う灰色 2 つだけにしている)。使用量の表示は claude にログインしてから出る
+- starship のプロンプトは Nerd Font の記号を使う。端末 (Windows Terminal など、表示する側) のフォントを Nerd Font にする
 - gcloud など一部のツールは既定で入らない (bootstrap の最後に `外しているツール: ...` と表示される)。使うものは `mise run tools:enable` で入れる ([マシンごとにツールを外す](#マシンごとにツールを外す))
 - WSL では [.config/herdr/config.wsl.toml](.config/herdr/config.wsl.toml) を WSL 用 (ssh・画面描画・通知) に調整してコミットする。今は WSL 以外の設定のコピー
 
