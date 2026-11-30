@@ -110,8 +110,15 @@
         "backgroundColor": "ansi256:236",
         "rawValue": true,
         "metadata": {
-          "segments": "1"
+          "segments": "2"
         }
+      },
+      {
+        "id": "50aebcf1-0f11-4bf4-9b5b-0df90758d1d1",
+        "type": "claude-account-email",
+        "color": "ansi256:139",
+        "backgroundColor": "ansi256:238",
+        "rawValue": true
       },
       {
         "id": "db4a4a38-4902-404b-b2c6-31ce0338dbe5",
