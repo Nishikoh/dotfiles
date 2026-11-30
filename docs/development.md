@@ -83,6 +83,7 @@ grep -E '^(=====|:::|NG)' /tmp/bootstrap-test.log   # 出力が多いので区�
   - `templates` は extends したファイルでも使えるが、`{staged_files}` などを展開した後に置き換わる (テンプレートの中の `{staged_files}` は展開されない)。そのためテンプレートではシェル関数を定義し、ファイルは引数で渡す
   - `rc` は `lefthook run` では読まれず、`lefthook install` が hook スクリプトに埋め込む。シェルの変数は hook の実行時に展開される
   - `parallel: false` は既定値なので `lefthook dump` に出ない
+  - ジョブは `sh` で動く。Ubuntu の `sh` (dash) の `echo` は `\n` などを解釈するので、変数の中身は `printf '%s\n'` で渡す (Arch の `sh` は bash なのでホストでは気づかない)
 - mise の lazy の shim は、コマンドの引数の `--offline` を mise 自身の指定と取り違え、初めての実行でツールを入れられない (zizmor は `ZIZMOR_OFFLINE` で指定する)
 
 ## CI

@@ -159,13 +159,13 @@ lint: &lint
       run: |
         prefixes() { awk -F/ '{ p = $1; print p; for (i = 2; i <= NF; i++) { p = p "/" $i; print p } }'; }
         all=$(git -c core.quotePath=false ls-files | prefixes | sort -u)
-        conflicts=$(echo "$all" | awk '{ print tolower($0) }' | sort | uniq -d)
+        conflicts=$(printf '%s\n' "$all" | awk '{ print tolower($0) }' | sort | uniq -d)
         [ -n "$conflicts" ] || exit 0
         added=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=AR | prefixes | awk '{ print tolower($0) }' | sort -u)
-        hits=$(echo "$added" | grep -Fx -e "$conflicts")
+        hits=$(printf '%s\n' "$added" | grep -Fx -e "$conflicts")
         [ -n "$hits" ] || exit 0
         echo "大文字・小文字だけが違うパスがあります:"
-        echo "$all" | grep -Fix -e "$hits"
+        printf '%s\n' "$all" | grep -Fix -e "$hits"
         exit 1
     check-executables-have-shebangs: # 実行権限のあるテキストファイルは #! で始める
       file_types:
