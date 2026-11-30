@@ -21,10 +21,13 @@
 # mise.path = "./node_modules/.bin" # add a directory to PATH
 #
 [tools]
-lima = { version = "latest", os = ["macos"] }
-colima = { version = "latest", os = ["macos"] }
-docker-compose = { version = "latest", postinstall = "mkdir -p ~/.docker/cli-plugins; ln -s $(which docker-cli-plugin-docker-compose) ~/.docker/cli-plugins/docker-compose", os = ["macos"] }
-docker-cli = { version = "latest", os = ["macos"] }
+# 大きく、たまにしか使わないので lazy にする (初めてコマンドを実行したときに入る)。
+# docker-compose の postinstall (~/.docker/cli-plugins へのリンク) も、初めて docker-compose を実行したときに動く。
+# macOS だけなので Linux のテストでは shim を確かめられない。lazy_bins でコマンド名を明示する
+lima = { version = "latest", os = ["macos"], lazy = true, lazy_bins = ["lima", "limactl"] }
+colima = { version = "latest", os = ["macos"], lazy = true, lazy_bins = "colima" }
+docker-compose = { version = "latest", postinstall = "mkdir -p ~/.docker/cli-plugins; ln -s $(which docker-cli-plugin-docker-compose) ~/.docker/cli-plugins/docker-compose", os = ["macos"], lazy = true, lazy_bins = "docker-cli-plugin-docker-compose" }
+docker-cli = { version = "latest", os = ["macos"], lazy = true, lazy_bins = "docker" }
 # terraform = '1.0.0'       # specify a single version
 # erlang = '26'             # specify a major version only
 # node = 'ref:master'       # build from a git ref
