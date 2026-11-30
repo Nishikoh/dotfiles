@@ -1,3 +1,6 @@
+# terraform init・validate と tflint はディレクトリ (モジュール) ごとに動かす ({each_dir} は util.yaml)。
+# 以前は pueue で並列にしていたが、pueued が動いていないと失敗し、pueue wait は失敗したタスクがあっても成功を返していたので、
+# シェルのバックグラウンドジョブにした
 bootstrap:
   parallel: true
   commands:
@@ -6,17 +9,9 @@ bootstrap:
       env: &env
         TENV_AUTO_INSTALL: "true"
       run: |
-        echo {files}
-        dirs=$(for file in {files}; do dirname "$file"; done | sort | uniq)
-        parent_dir=$(git rev-parse --show-toplevel)
-        pueue group add terraform-init
-        pueue parallel -g "terraform-init" 0
-        for dir in $dirs; do
-          cd $parent_dir/$dir
-          pueue add -g "terraform-init" -- 'terraform init'
-          echo dir: $dir
-        done
-        pueue wait -g "terraform-init"
+        {each_dir}
+        each_dir -p 'terraform init' {files}
+      files: git ls-files
 
 # TODO: filter by pants
 
@@ -28,36 +23,22 @@ lint: &lint
   commands:
     terraform-fmt:
       glob: &tf_file "*.{tf,tfvars}"
-      run: terraform fmt -check {staged_files}
+      run: terraform fmt -check -diff {staged_files}
       env: *env
-    terraform-validate:
+      fail_text: lh run fix で直せる
+    terraform-validate: # init していないディレクトリでは失敗する (lh run bootstrap で init する)
       env: *env
       glob: *tf_entry_point
       run: |
-        dirs=$(for file in {files}; do dirname "$file"; done | sort | uniq)
-        parent_dir=$(git rev-parse --show-toplevel)
-        pueue group add terraform-validate
-        pueue parallel -g "terraform-validate" 0
-        for dir in $dirs; do
-          cd $parent_dir/$dir
-          pueue add -g "terraform-validate" -- 'terraform validate'
-          echo dir: $dir
-        done
-        pueue wait -g "terraform-validate"
-
+        {each_dir}
+        each_dir -p 'terraform validate -no-color' {staged_files}
     tflint: # TODO: https://future-architect.github.io/articles/20211223a/
       glob: *tf_file
       run: |
-        dirs=$(for file in {staged_files}; do dirname "$file"; done | sort | uniq)
-        for dir in $dirs; do
-          cd $dir
-          tflint
-        done
+        {each_dir}
+        each_dir 'tflint' {staged_files}
       env: *env
-      # TODO: trivy
-      # TODO: checkov
-      # TODO: terrascan
-      # これらはk8sでも使えるので別ファイルに切り出しても良さそう
+      # 設定ミスは trivy (util.yaml。lh run lint で動く) も見る
 
 pre-commit: *lint
 
@@ -69,18 +50,15 @@ fix:
         jobs:
           - name: terraform-fix
             group:
-              parallel: false  # 値を設定しているが、v1.10の時点では無視されている
-              jobs:  # 何度か実行したみたが、上から順に実行されてそう
+              parallel: false
+              jobs:
                 - name: terraform-fmt
                   run: terraform fmt -write {staged_files}
                   glob: *tf_file
                   env: *env
                 - name: tflint
                   run: |
-                    dirs=$(for file in {staged_files}; do dirname "$file"; done | sort | uniq)
-                    for dir in $dirs; do
-                      cd $dir
-                      tflint --fix
-                    done
+                    {each_dir}
+                    each_dir 'tflint --fix' {staged_files}
                   glob: *tf_file
                   env: *env

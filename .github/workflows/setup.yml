@@ -19,6 +19,8 @@ jobs:
   mise_bootstrap:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -30,6 +32,23 @@ jobs:
 
       - name: mise bootstrap on ${{ matrix.os }}
         run: bash tests/test-mise-bootstrap.sh ${{ matrix.os }}
+        env:
+          # mise が GitHub API を呼ぶときのレート制限を避ける
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # lefthook/*.yaml の linter が、悪い例で失敗し、良い例と lh run fix で直したものを通すことを確かめる
+  lefthook_lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: lefthook の linter
+        run: bash tests/test-lefthook-lint.sh
         env:
           # mise が GitHub API を呼ぶときのレート制限を避ける
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

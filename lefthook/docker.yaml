@@ -6,8 +6,17 @@ lint: &lint
   commands:
     hadolint:
       tags: lint docker
-      glob: "[Dd]ockerfile*"
-      run: hadolint {staged_files} --failure-threshold warning
-      # TODO: docker公式のコマンド
+      # glob の * は / にもマッチするが、先頭が文字の [Dd]ockerfile* はルート直下にしかマッチしないので、下の階層用も書く
+      glob:
+        - "[Dd]ockerfile*"
+        - "*/[Dd]ockerfile*"
+        - "*.[Dd]ockerfile"
+        - "Containerfile*"
+        - "*/Containerfile*"
+      exclude: # Dockerfile ではないもの
+        - "*.dockerignore"
+        - "*.md"
+      run: hadolint --failure-threshold warning {staged_files}
+      # Dockerfile の設定ミスは trivy (util.yaml。lh run lint で動く) も見る
 
 pre-commit: *lint

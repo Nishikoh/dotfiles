@@ -15,7 +15,7 @@ do
     # Tokenize selection by newline
     selection=("${(f)out}")
 
-    # Keep the query accross fzf calls
+    # Keep the query across fzf calls
     query="$selection[1]"
     # Represents the key pressed
     key="$selection[2]"

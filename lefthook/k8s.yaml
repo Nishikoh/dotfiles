@@ -1,30 +1,37 @@
+# kustomize の構成 (base・overlays・環境ごとのディレクトリ) のマニフェストを検査する。
+# 以前は {files} を使っていたが、files を設定していないジョブは常にスキップされ、kube-score などは一度も動いていなかった
 lint: &lint
   parallel: true
   skip: [merge, rebase]
   commands:
     kube-score: &kube_config
-      glob: '**/{base,overlays,dev,stg,prod}/*/*.{yaml,yml}'
+      glob: # glob の * は / にもマッチする
+        - "{base,overlays,dev,stg,prod}/*/*.{yaml,yml}"
+        - "*/{base,overlays,dev,stg,prod}/*/*.{yaml,yml}"
       exclude:
-        - "*lefthook*/.{yaml,yml}"
-        - ".github/*/*.{yaml,yml}"
-      run: kube-score score {files}
-    kubeconform:
-      run: kubeconform -strict {staged_files} 
+        - "*lefthook*.{yaml,yml}"
+        - ".github/*"
+        - "*kustomization.{yaml,yml}" # リソースではない
+      run: kube-score score {staged_files}
+    kubeconform: # CRD などスキーマの無いものは飛ばす
       <<: *kube_config
+      run: kubeconform -strict -summary -ignore-missing-schemas {staged_files}
     kube-linter:
-      run: kube-linter lint {files}
       <<: *kube_config
-    trivy-k8s:
-      tags: unstable
-      run: trivy k8s --report summary
-      <<: *kube_config
-    helm-lint:
-      run: helm lint {files}
-      <<: *kube_config
+      run: kube-linter lint {staged_files}
+    helm-lint: # ファイルを含むチャート (Chart.yaml のあるディレクトリ) ごとに動かす ({each_dir} は util.yaml)
+      glob:
+        - "Chart.yaml"
+        - "*/Chart.yaml"
+        - "*/templates/*"
+        - "values*.{yaml,yml}"
+        - "*/values*.{yaml,yml}"
+      run: |
+        {each_dir}
+        each_dir -m Chart.yaml 'helm lint .' {staged_files}
+# クラスタを調べる trivy k8s は lint に向かないのでやめた。マニフェストの設定ミスは trivy (util.yaml。lh run lint で動く) が見る
 # TODO:
 # https://github.com/Checkmarx/kics
 # https://github.com/FairwindsOps/pluto
-# https://github.com/aquasecurity/kube-bench
-# https://github.com/controlplaneio
 
 pre-commit: *lint

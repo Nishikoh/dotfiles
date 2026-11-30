@@ -1,3 +1,5 @@
+# --files-ignore-unknown: biome が扱えないファイルを渡してもエラーにしない。
+# --no-errors-on-unmatched: 渡したファイルがすべてプロジェクトの設定で除外されていてもエラーにしない
 lint: &lint
   parallel: true
   skip:
@@ -5,8 +7,9 @@ lint: &lint
     - rebase
   commands:
     biome:
-      glob: &js_ts "*.{js,ts,tsx,jsx}"
-      run: biome check {staged_files}
+      glob: &js_ts "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"
+      run: biome check --files-ignore-unknown=true --no-errors-on-unmatched {staged_files}
+      fail_text: 一部は lh run fix で直せる
 
 pre-commit: *lint
 
@@ -21,5 +24,5 @@ fix:
               parallel: false
               jobs:
                 - name: biome-fix
-                  run: biome check --fix {staged_files}
+                  run: biome check --write --files-ignore-unknown=true --no-errors-on-unmatched {staged_files}
                   glob: *js_ts

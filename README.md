@@ -10,6 +10,8 @@
 | WSL だけの差し替え | [mise.wsl.toml](mise.wsl.toml) ([.config/mise/miserc.toml](.config/mise/miserc.toml) が WSL のときに読み込む) |
 | インストールするツール | [.config/mise/](.config/mise/) (`~/.config/mise` にリンクされる)。既定で外すツール (プリセット) は `config.toml` の `disable_tools`、マシンごとの変更は `~/.config/mise/config.local.toml` ([マシンごとにツールを外す](#マシンごとにツールを外す)) |
 | Claude Code のステータスライン (ccstatusline) の設定 | [.config/ccstatusline/settings.json](.config/ccstatusline/settings.json) (パソコン用)・[.config/ccstatusline/mobile.json](.config/ccstatusline/mobile.json) (狭い画面用) (`~/.config/ccstatusline/` にリンクされる) |
+| ruff・rumdl の既定の設定 (プロジェクトに設定が無いときに使われる) | [.config/ruff/ruff.toml](.config/ruff/ruff.toml)・[.config/rumdl/rumdl.toml](.config/rumdl/rumdl.toml) (`~/.config/` にリンクされる) |
+| git の hook (lefthook) | [lefthook/](lefthook/) ([git の hook](#git-の-hook-lefthook)) |
 | codex の設定 | [etc/codex/config.toml](etc/codex/config.toml) (`/etc/codex/config.toml` にコピーされる) |
 
 ## 新しいマシン
@@ -116,7 +118,7 @@ mise install duckdb           # 1 つだけ前もって入れる
 
 - `mise upgrade` は、入っている lazy のツールを更新するが、まだ入っていないものは入れない
 - shim は入る前からあるので、`command -v` はインストール前でも成功する。実体があるかで分けるときは、PATH で見つかったのが shim (`~/.local/share/mise/shims/`) かを見る ([zsh/07plugin.zsh](zsh/07plugin.zsh) の gcloud)
-- 初めての実行ではダウンロードが始まり、ネットワークが要る。そのため zsh の起動時に呼ぶツール (starship・zoxide・fzf・worktrunk・argc・eza) と、git・hook・ほかの設定から呼ぶツール (delta・gh・lefthook・typos・rg・yq・jq・hunk・herdr・fd) は lazy にしない。テストで確かめている。例外として、go (`lefthook/go.yaml`) と terraform 関係・pueue (`lefthook/terraform.yaml`) は hook から呼ぶが lazy にしている (そのリポジトリでの初めてのコミットがダウンロードを待つことがある)
+- 初めての実行ではダウンロードが始まり、ネットワークが要る。そのため zsh の起動時に呼ぶツール (starship・zoxide・fzf・worktrunk・argc・eza) と、git・毎回の hook・ほかの設定から呼ぶツール (delta・gh・lefthook・typos・gitleaks・rg・yq・jq・hunk・herdr・fd) は lazy にしない。テストで確かめている。例外として、そのファイルをコミットしたときにだけ hook から呼ぶ linter と formatter (shellcheck・ruff・go・terraform 関係など。[git の hook](#git-の-hook-lefthook)) は lazy にしている (そのリポジトリでの初めてのコミットがダウンロードを待つことがある)
 - shim は PATH の `/usr/local/bin` や `/usr/bin` より前にあるので、mise の外で入れたもの (apt や公式インストーラの gcloud・terraform など) を隠し、初めての実行で mise 版が入る。外で入れたものを使うマシンでは `mise run tools:disable gcloud` (terraform は `github:tofuutils/tenv`) で外す
 - `aqua:`・`github:`・`pipx:` などのツールを lazy にするときは、`lazy_bins` にコマンド名を書く (書かないと shim が作られず、`mise reshim` で警告が出る)
 - helix の LSP (marksman など) は `mise exec` で起動するので、初めて開いたときに入る (入るまで LSP は動かない)
@@ -170,6 +172,21 @@ cd ~/setup/dotfiles && ~/.local/bin/mise run tools:preset minimal
 - 許可リストのマシンでは `tools:disable` と `tools:enable` は使えない
 - 既存のマシンで後から選んだ場合、一覧から外れたツールは残り、shim を実行すると `not a valid shim` のエラーになる (zoxide などは zsh の起動のたびにエラーになる)。`tools:status` と bootstrap の最後に `入っているが使われないツール` と、消すコマンド (`mise uninstall --all <tool>...`。shim も消える) が表示される
 
+## git の hook (lefthook)
+
+[lefthook/](lefthook/) は、ほかのリポジトリで使う linter と formatter の設定。そのリポジトリで `lh` (zsh/06func.zsh の lefthook のラッパー) を実行すると、git に無視される `.lefthook-local.yaml` が `lefthook/*.yaml` を取り込む。
+
+```sh
+lh install       # 初めてのときと、lefthook/rc.sh を足す前に install したリポジトリで一度。以後はコミットのたびに lint が動く (unstable のタグのものは除く)
+lh run lint      # stage したファイルを検査する (--all-files ですべてのファイル。unstable のタグのもの (ty・trivy) も動く)
+lh run fix       # stage したファイルを直す (formatter と typos など)
+```
+
+- trivy (依存の脆弱性と設定ミス。HIGH 以上) は、変更と関係の無い指摘でも失敗するので、コミットや push では動かさず `lh run lint` で動く。初めての実行ではデータベースをダウンロードする
+- ツールは `mise exec` ではなくコマンド名で呼び、[.config/mise/mise.toml](.config/mise/mise.toml) に lazy で宣言している。初めて hook から呼ばれたときに入る。プロジェクトの `mise.toml` でバージョンを決めていればそちらを使う。外したツール (`tools:disable`) は `not a valid shim` で失敗する
+- mise を activate していない環境 (GUI の git クライアントなど) から hook が動いても見つかるよう、hook スクリプトが [lefthook/rc.sh](lefthook/rc.sh) を読み、mise の shim を PATH の最後に足す (`~/setup/dotfiles` 以外に置いたマシンでは、hook を動かす環境に `ORIGIN_DOTFILES_DIR` を設定する)。rc は `lh install` が hook スクリプトに書き込むので、それより前に install したリポジトリでは `lh install` をもう一度実行する (lefthook/*.yaml を変えても hook スクリプトは作り直されない)
+- ruff と rumdl (Markdown) は、プロジェクトに設定が無ければ `~/.config/ruff/ruff.toml` と `~/.config/rumdl/rumdl.toml` を使う。typos・yamlfmt・taplo などはプロジェクトの設定だけを読む
+
 ## test
 
 開発時の手順とつまずいた点は [docs/development.md](docs/development.md) にまとめている。
@@ -177,6 +194,8 @@ cd ~/setup/dotfiles && ~/.local/bin/mise run tools:preset minimal
 ```sh
 # lefthook/*.yaml (lh で各リポジトリに取り込む設定) を検査する
 lefthook run test
+# lefthook/*.yaml の linter が、悪い例で失敗し、良い例と lh run fix で直したものを通すことを Docker で確かめる
+bash tests/test-lefthook-lint.sh
 
 # Docker (Ubuntu, Arch) で mise bootstrap を試す。WSL は WSL_DISTRO_NAME で模擬する
 bash tests/test-mise-bootstrap.sh

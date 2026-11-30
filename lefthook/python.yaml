@@ -1,19 +1,23 @@
+# ruff はプロジェクトの設定 (pyproject.toml・ruff.toml) を使い、無ければ ~/.config/ruff/ruff.toml (.config/ruff/ruff.toml) を使う。
+# --force-exclude: ファイルを直接渡しても、設定の exclude に入っているものは見ない
 lint: &lint
   parallel: true
   skip:
     - merge
     - rebase
   commands:
-    ruff-check: # TODO: 採用するruleの見直し. see: https://docs.astral.sh/ruff/configuration/#the-config-cli-flag
-      glob: &py_file '*.py'
-      run: uvx ruff check {staged_files}
-      env: &env
-        CONFIG_OPTION: ~/setup/dotfiles/python/ruff.toml
+    ruff-check:
+      glob: &py_file "*.{py,pyi}"
+      run: ruff check --force-exclude {staged_files}
+      fail_text: 一部は lh run fix で直せる
     ruff-format:
       glob: *py_file
-      run: uvx ruff format --check {staged_files}
-      env: *env
-      # TODO: type-checking
+      run: ruff format --check --force-exclude {staged_files}
+      fail_text: lh run fix で直せる
+    ty: # 型検査。仮想環境が無いと import を解決できず誤検知するので、pre-commit では動かさない (lh run lint で動く)
+      tags: unstable
+      glob: *py_file
+      run: ty check {staged_files}
 
 pre-commit: *lint
 
@@ -26,12 +30,10 @@ fix:
           - name: python-fix
             group:
               parallel: false
-              jobs:
+              jobs: # ruff check --fix の後で整形する (fix で書式が崩れることがあるため)
+                - name: ruff-fix
+                  run: ruff check --fix --force-exclude {staged_files}
+                  glob: *py_file
                 - name: ruff-format
-                  run: uvx ruff format {staged_files}
+                  run: ruff format --force-exclude {staged_files}
                   glob: *py_file
-                  env: *env
-                - name: ruff-fix # TODO: 採用するruleの見直し
-                  run: uvx ruff check --fix {staged_files}
-                  glob: *py_file
-                  env: *env

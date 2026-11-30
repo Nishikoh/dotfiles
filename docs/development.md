@@ -32,7 +32,7 @@ grep -E '^(=====|:::|NG)' /tmp/bootstrap-test.log   # 出力が多いので区�
 - **グローバルの gitignore で新しいファイルが黙って除外される**: 古いグローバル ignore (`.*` や `*lefthook*`) が残っているマシンでは、`.` で始まるファイルや `.config/` 配下の新しいファイルが `git add -A` で追加されない。コミット前に `git -c core.excludesFile=/dev/null status --short` と `git status --short` を見比べ、足りないものは `git add -f` する
 - **テストのスナップショットは git に登録済み (stage 済みを含む) のファイルだけで作る**: CI が checkout するのと同じ内容で、無視されている秘密情報などをコンテナに渡さないため。新しいファイルはテストの前に `git add` (グローバル ignore に当たるなら `git add -f`、中身をまだ stage しないなら `git add -N`) する。登録を忘れたファイルはテストでも使われないので、コミット漏れに気づける
 - **bootstrap の前にコンテナのホームにファイルを作らない**: `git config --global` で `~/.gitconfig` を作ると、dotfiles の配置と衝突する。git の設定は `GIT_CONFIG_COUNT` などの環境変数で渡す (テストスクリプト参照)
-- **git の hook から呼ばれるスクリプトは `GIT_DIR` などを消してから git を使う**: git は hook の実行時に `GIT_DIR` などを設定する。これを引き継いだ `git init` が一時ディレクトリではなく呼び出し元のリポジトリを再初期化し、worktree から push したときに共有の設定へ `core.bare=true` が書かれて main の作業ツリーが使えなくなったことがある。`while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars)` で消す (tests/lefthook-dump.sh 参照)。直すときは `git -C <main のパス> config core.bare false`
+- **git の hook から呼ばれるスクリプトは、別のリポジトリや一時ディレクトリに対して git を使う前に `GIT_DIR` などを消す** (呼び出し元のリポジトリ自体を調べる `lefthook/*.yaml` のジョブは消さない): git は hook の実行時に `GIT_DIR` などを設定する。これを引き継いだ `git init` が一時ディレクトリではなく呼び出し元のリポジトリを再初期化し、worktree から push したときに共有の設定へ `core.bare=true` が書かれて main の作業ツリーが使えなくなったことがある。`while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars)` で消す (tests/lefthook-dump.sh 参照)。直すときは `git -C <main のパス> config core.bare false`
 - **リポジトリ内の `.config/mise/mise.toml` もプロジェクトの設定として読まれる**: clone しただけの状態では信頼されていないので、README の手順は `mise trust --all`。`--from` の後の hook ではパスを明示して trust する (`--from` の実行中は一時的に信頼されているので、`--all` は何も記録しない)
 - **`--dry-run` は hook を実行しない**: 以前の手順の生成物が残った argc-completions は、除外を登録する pre-repos hook が動かないので `--dry-run` では「local changes」で止まる (実際の `mise bootstrap` は通る)
 - **dotfiles のリンクをディレクトリ単位からファイル単位に変えるときは移行が要る**: 以前 `~/.config/git` をディレクトリごとリポジトリにリンクしていたマシンで `~/.config/git/ignore` をファイル単位でリンクすると、配置先がリポジトリのファイル自身になる。`--force-dotfiles` ではリポジトリの `ignore` が自分自身を指す symlink に置き換わり、中身が消えた。[bootstrap/migrate-dir-links.sh](../bootstrap/migrate-dir-links.sh) に対象を追加し、既存マシンのシナリオでテストする
@@ -73,6 +73,18 @@ grep -E '^(=====|:::|NG)' /tmp/bootstrap-test.log   # 出力が多いので区�
 
 - `lefthook run test` は `lefthook/*.yaml` を `lh` と同じく取り込んだ設定を検査する ([tests/lefthook-dump.sh](../tests/lefthook-dump.sh))
 - worktree などで `lh` を実行しない。マシンごとの `.lefthook-local.yaml` が作られ、コミット時に `lefthook/*.yaml` の linter が動くようになる
+- `bash tests/test-lefthook-lint.sh` は Docker で `lefthook/*.yaml` を取り込んだリポジトリを作り、mise を activate していない PATH でコミットして、各ジョブが悪い例で失敗し、良い例と `lh run fix` で直したものを通すことを確かめる。lazy のツールを毎回入れ直すので、何度も繰り返さない (go・rust・terraform・k8s は含めていない)
+- ジョブを足したら、悪い例が「そのジョブで」失敗することを確かめる。ツールが入らなかったときも同じジョブが失敗するので、テストは mise のエラーが出たら止める
+- lefthook 2.x で確かめたこと:
+  - `exclude` は glob だけ。正規表現の文字列は何にもマッチしない
+  - `glob` の `*` は `/` にもマッチする (`*.sh` は下の階層にもマッチする)。先頭が文字のパターン (`[Dd]ockerfile*`) はルート直下にしかマッチしない
+  - `files` を設定していないジョブで `{files}` を使うと、ジョブは常にスキップされる
+  - `file_types` の `text/x-shellscript` は shebang で判定し、zsh も含む。`symlink` は切れたリンクを含まない (`{staged_files}` から落ちる)
+  - `templates` は extends したファイルでも使えるが、`{staged_files}` などを展開した後に置き換わる (テンプレートの中の `{staged_files}` は展開されない)。そのためテンプレートではシェル関数を定義し、ファイルは引数で渡す
+  - `rc` は `lefthook run` では読まれず、`lefthook install` が hook スクリプトに埋め込む。シェルの変数は hook の実行時に展開される
+  - `parallel: false` は既定値なので `lefthook dump` に出ない
+  - ジョブは `sh` で動く。Ubuntu の `sh` (dash) の `echo` は `\n` などを解釈するので、変数の中身は `printf '%s\n'` で渡す (Arch の `sh` は bash なのでホストでは気づかない)
+- mise の lazy の shim は、コマンドの引数の `--offline` を mise 自身の指定と取り違え、初めての実行でツールを入れられない (zizmor は `ZIZMOR_OFFLINE` で指定する)
 
 ## CI
 

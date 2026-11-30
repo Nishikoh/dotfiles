@@ -4,9 +4,13 @@ lint: &lint
     - merge
     - rebase
   commands:
-    taplo:
-      glob: &toml_file '*.toml'
+    taplo-lint: # 構文 (と設定したスキーマ)
+      glob: &toml_file "*.toml"
       run: taplo lint {staged_files}
+    taplo-format:
+      glob: *toml_file
+      run: taplo format --check --diff {staged_files}
+      fail_text: lh run fix で直せる
 
 pre-commit: *lint
 
@@ -15,7 +19,7 @@ fix:
     - name: parallel-fix
       group:
         parallel: true
-        jobs:  # CAUTION: アンカーを使ってDRYにしようとすると、他のジョブが上書きされてしまう
+        jobs: # CAUTION: アンカーを使ってDRYにしようとすると、他のジョブが上書きされてしまう
           - name: taplo
             run: taplo format {staged_files}
             glob: *toml_file

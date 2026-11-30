@@ -64,6 +64,10 @@ mode = "0644"
 "~/.config/ccstatusline/settings.json" = { source = ".config/ccstatusline/settings.json", mode = "symlink" }
 "~/.config/ccstatusline/mobile.json" = { source = ".config/ccstatusline/mobile.json", mode = "symlink" }
 "~/.config/ccstatusline/usage-level.sh" = { source = ".config/ccstatusline/usage-level.sh", mode = "symlink" }
+# ruff と rumdl の既定の設定 (プロジェクトに設定が無いときに使われる。lefthook/python.yaml・markdown.yaml の hook とエディタが読む)。
+# ~/.config/ruff などには他のファイルを置かないが、ほかのリンクと同じくファイルをリンクする
+"~/.config/ruff/ruff.toml" = { source = ".config/ruff/ruff.toml", mode = "symlink" }
+"~/.config/rumdl/rumdl.toml" = { source = ".config/rumdl/rumdl.toml", mode = "symlink" }
 # ~/.config/git には他のツール (omarchy など) が config を置くので、ディレクトリではなくファイルをリンクする
 "~/.config/git/ignore" = { source = ".config/git/ignore", mode = "symlink" }
 "~/.config/helix" = { source = ".config/helix", mode = "symlink" }

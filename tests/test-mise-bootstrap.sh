@@ -126,7 +126,7 @@ mise bootstrap --from /src --from-dir "$dotfiles" --yes $SKIP_ARGS
 
 echo "::: check dotfiles"
 for f in .gitconfig .vimrc .zshrc .config/git/ignore .config/helix .config/lazygit .config/mise .config/starship.toml .config/yazi \
-	.config/herdr/config.toml .config/ccstatusline/settings.json .config/ccstatusline/mobile.json .config/ccstatusline/usage-level.sh .claude/settings.json .claude/hooks .claude/skills/dev-lsp; do
+	.config/herdr/config.toml .config/ccstatusline/settings.json .config/ccstatusline/mobile.json .config/ccstatusline/usage-level.sh .config/ruff/ruff.toml .config/rumdl/rumdl.toml .claude/settings.json .claude/hooks .claude/skills/dev-lsp; do
 	test "$(readlink ~/"$f")" = "$dotfiles/$f" || { echo "NG: ~/$f -> $(readlink ~/"$f")"; exit 1; }
 done
 
@@ -155,8 +155,8 @@ echo "::: lazy のツール: 初回の実行で入るので、zsh の起動時�
 # lazy = true のツール (.config/mise/*.toml のキー) を名前順に 1 行ずつ出す
 lazy_tools() { sed -nE "s/^\"?([^\" =]+)\"? = \\{.*lazy = true.*/\\1/p" .config/mise/mise.toml .config/mise/config.toml | LC_ALL=C sort -u; }
 test -n "$(lazy_tools)"
-# (pueue は terraform の hook から、go は go の hook から呼ぶが、例外として lazy にしている)
-for tool in starship zoxide fzf aqua:worktrunk argc eza delta gh jq lefthook typos rg yq hunk herdr fd bun uv claude codex npm:ccstatusline; do
+# (lefthook/*.yaml の linter・formatter と go・terraform は、そのファイルをコミットしたときにだけ hook から呼ぶので、例外として lazy にしている)
+for tool in starship zoxide fzf aqua:worktrunk argc eza delta gh jq lefthook typos gitleaks rg yq hunk herdr fd bun uv claude codex npm:ccstatusline; do
 	if lazy_tools | grep -qxF "$tool"; then
 		echo "NG: $tool は zsh の起動時か、git・hook・ほかの設定から呼ぶので lazy にしない"
 		exit 1
@@ -168,7 +168,8 @@ if grep -F "lazy" /tmp/reshim.log; then
 	echo "NG: lazy のツールの shim が作られない (lazy_bins を書く)"
 	exit 1
 fi
-for bin in gcloud duckdb xcp tldr htop github-comment ghalint ghatm pueue pueued tenv terraform tofu terraform-ls terraform-target; do
+for bin in gcloud duckdb xcp tldr htop github-comment ghalint ghatm pueue pueued tenv terraform tofu terraform-ls terraform-target \
+	shellcheck shfmt hadolint actionlint zizmor pinact rumdl taplo yamlfmt ruff ty biome golangci-lint tflint trivy kube-score kubeconform kube-linter helm; do
 	test -L ~/.local/share/mise/shims/"$bin" || test -x ~/.local/share/mise/shims/"$bin" || { echo "NG: lazy の $bin の shim が無い"; exit 1; }
 done
 # rust は lazy だが外しているので、shim も作られない (rustup の cargo を隠さない)
@@ -276,8 +277,8 @@ if [[ -z "$SKIP_ARGS" ]]; then
 	# 生成物で argc-completions が dirty になると、次回の repos フェーズが失敗する
 	test -z "$(git -C ~/setup/argc-completions status --porcelain)" || { git -C ~/setup/argc-completions status --short; exit 1; }
 	# .zshrc を読み込んだ対話シェルで、mise のツールが使えること (cargo はプリセットで外したツールなので無い)。
-	# cpz・rmz・xcp・pueue・ghalint・github-comment・terraform は lazy なので、ここでは shim があることを確かめている
-	zsh -i -c "command -v starship uv gh claude ccstatusline cpz rmz xcp pueue pueued ghalint github-comment terraform argc" </dev/null
+	# cpz・rmz・xcp・pueue・ghalint・github-comment・terraform・shellcheck は lazy なので、ここでは shim があることを確かめている
+	zsh -i -c "command -v starship uv gh claude ccstatusline cpz rmz xcp pueue pueued ghalint github-comment terraform shellcheck gitleaks argc" </dev/null
 	if zsh -i -c "command -v cargo" </dev/null; then
 		echo "NG: 外した rust の cargo が PATH にある"
 		exit 1

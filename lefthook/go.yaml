@@ -1,18 +1,31 @@
+# go vet・golangci-lint・go fix はファイルではなくパッケージ (ディレクトリ) を見る。
+# 変更したファイルのディレクトリごとにそこへ移って実行する ({each_dir} は util.yaml。go.mod がルート以外にあっても近いものが使われる)
 lint: &lint
   parallel: true
   skip:
     - merge
     - rebase
   commands:
-    go-vet:
+    gofmt:
       glob: &go_file "*.go"
-      run: go vet {staged_files}
-    go-fmt:
+      run: |
+        # 構文エラーでは標準出力が空のまま失敗するので、終了コードも見る
+        unformatted=$(gofmt -l {staged_files}) || exit 1
+        if [ -n "$unformatted" ]; then
+          echo "gofmt で整形されていない: $unformatted"
+          exit 1
+        fi
+      fail_text: lh run fix で直せる
+    go-vet:
       glob: *go_file
-      run: go fmt {staged_files}
-    go-lint:
+      run: |
+        {each_dir}
+        each_dir 'go vet .' {staged_files}
+    golangci-lint:
       glob: *go_file
-      run: golangci-lint run {staged_files}
+      run: |
+        {each_dir}
+        each_dir 'golangci-lint run .' {staged_files}
 
 pre-commit: *lint
 
@@ -26,9 +39,11 @@ fix:
             group:
               parallel: false
               jobs:
-                - name: go-fmt
-                  run: go fmt -w {staged_files}
-                  glob: *go_file
                 - name: go-fix
-                  run: go fix {staged_files}
+                  glob: *go_file
+                  run: |
+                    {each_dir}
+                    each_dir 'go fix .' {staged_files}
+                - name: gofmt
+                  run: gofmt -w {staged_files}
                   glob: *go_file
