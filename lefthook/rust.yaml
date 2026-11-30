@@ -1,4 +1,5 @@
-# cargo はクレート全体を見る。Cargo.toml が無いリポジトリ (rust のファイルが混じっているだけ) では動かさない
+# cargo はクレート単位で動くので、ファイルから上にたどって Cargo.toml があるディレクトリで動かす ({each_dir} は util.yaml)。
+# クレートがサブディレクトリにあっても動き、Cargo.toml の無いファイル (rust のファイルが混じっているだけ) は飛ばす
 lint: &lint
   parallel: true
   skip:
@@ -7,17 +8,19 @@ lint: &lint
   commands:
     clippy:
       glob: &rs_file "*.rs"
-      run: cargo clippy --all-targets --all-features -- -D warnings
-      skip: &no_cargo
-        - run: test -z "$(git ls-files -- Cargo.toml '*/Cargo.toml')"
+      run: |
+        {each_dir}
+        each_dir -m Cargo.toml 'cargo clippy --all-targets --all-features -- -D warnings' {staged_files}
     cargo-check:
       glob: *rs_file
-      run: cargo check --all-targets --all-features
-      skip: *no_cargo
+      run: |
+        {each_dir}
+        each_dir -m Cargo.toml 'cargo check --all-targets --all-features' {staged_files}
     rustfmt: # rustfmt を直接呼ぶと edition が 2015 になるので、Cargo.toml の edition を使う cargo fmt にする
       glob: *rs_file
-      run: cargo fmt --all --check
-      skip: *no_cargo
+      run: |
+        {each_dir}
+        each_dir -m Cargo.toml 'cargo fmt --check' {staged_files}
       fail_text: lh run fix で直せる
 
 pre-commit: *lint
@@ -29,6 +32,7 @@ fix:
         parallel: true
         jobs:
           - name: rustfmt
-            run: cargo fmt --all
             glob: *rs_file
-            skip: *no_cargo
+            run: |
+              {each_dir}
+              each_dir -m Cargo.toml 'cargo fmt' {staged_files}

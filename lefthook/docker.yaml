@@ -13,6 +13,9 @@ lint: &lint
         - "*.[Dd]ockerfile"
         - "Containerfile*"
         - "*/Containerfile*"
+      exclude: # Dockerfile ではないもの
+        - "*.dockerignore"
+        - "*.md"
       run: hadolint --failure-threshold warning {staged_files}
       # Dockerfile の設定ミスは trivy (util.yaml。lh run lint で動く) も見る
 

@@ -9,7 +9,8 @@ lint: &lint
     gofmt:
       glob: &go_file "*.go"
       run: |
-        unformatted=$(gofmt -l {staged_files})
+        # 構文エラーでは標準出力が空のまま失敗するので、終了コードも見る
+        unformatted=$(gofmt -l {staged_files}) || exit 1
         if [ -n "$unformatted" ]; then
           echo "gofmt で整形されていない: $unformatted"
           exit 1
@@ -19,12 +20,12 @@ lint: &lint
       glob: *go_file
       run: |
         {each_dir}
-        each_dir go vet . -- {staged_files}
+        each_dir 'go vet .' {staged_files}
     golangci-lint:
       glob: *go_file
       run: |
         {each_dir}
-        each_dir golangci-lint run . -- {staged_files}
+        each_dir 'golangci-lint run .' {staged_files}
 
 pre-commit: *lint
 
@@ -42,7 +43,7 @@ fix:
                   glob: *go_file
                   run: |
                     {each_dir}
-                    each_dir go fix . -- {staged_files}
+                    each_dir 'go fix .' {staged_files}
                 - name: gofmt
                   run: gofmt -w {staged_files}
                   glob: *go_file

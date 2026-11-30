@@ -9,44 +9,64 @@ rc: ${ORIGIN_DOTFILES_DIR:-$HOME/setup/dotfiles}/lefthook/rc.sh
 
 # テンプレートはすべてのファイルで使える。{staged_files} などを展開した後に置き換わるので、ファイルは関数の引数で渡す
 templates:
-  # 使い方: run の先頭に {each_dir} を書き、each_dir [-p] <コマンド>... -- {staged_files}
-  # ファイルのディレクトリごとにそこへ移ってコマンドを実行し、1 つでも失敗したら失敗する。-p で並列に動かす (出力はまとめて出す)。
-  # パッケージやモジュールの単位で動くツール (go vet・terraform validate など) に使う。コマンドの引数に ' は使えない
+  # 使い方: run の先頭に {each_dir} を書き、each_dir [-p] [-m <ファイル>] '<コマンド>' {staged_files}
+  # ファイルのディレクトリごとにそこへ移ってコマンドを実行し、1 つでも失敗したら失敗する。
+  # パッケージやモジュールの単位で動くツール (go vet・terraform validate など) に使う。コマンドは eval するので 1 つの文字列で渡す
+  # -p: 並列に動かす (出力はディレクトリごとにまとめて出す)
+  # -m: ファイルのディレクトリから上にたどり、そのファイル (Cargo.toml・Chart.yaml など) があるディレクトリで動かす。無ければ飛ばす
   each_dir: |-
     each_dir() {
       parallel=false
-      if [ "$1" = -p ]; then
-        parallel=true
-        shift
-      fi
-      cmd=""
-      while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
-        cmd="$cmd '$1'"
-        shift
+      marker=""
+      while :; do
+        case "$1" in
+        -p)
+          parallel=true
+          shift
+          ;;
+        -m)
+          marker=$2
+          shift 2
+          ;;
+        *) break ;;
+        esac
       done
+      cmd=$1
       shift
       root=$(git rev-parse --show-toplevel)
-      logs=$(mktemp -d)
-      jobs=""
+      work=$(mktemp -d)
+      # ディレクトリを 1 行ずつ書き出す (空白を含む名前でも分かれないように)
+      for file in "$@"; do
+        dir=$(dirname "$file")
+        if [ -n "$marker" ]; then
+          while [ "$dir" != . ] && [ ! -e "$dir/$marker" ]; do dir=$(dirname "$dir"); done
+          [ -e "$dir/$marker" ] || continue
+        fi
+        printf '%s\n' "$dir"
+      done | sort -u >"$work/dirs"
       status=0
       n=0
-      for dir in $(for file in "$@"; do dirname "$file"; done | sort -u); do
+      # コマンドの標準入力はディレクトリの一覧につながないようにする (読まれると残りのディレクトリが飛ばされる)
+      while IFS= read -r dir; do
+        n=$((n + 1))
         if [ "$parallel" = true ]; then
-          n=$((n + 1))
-          (cd "$root/$dir" && eval "$cmd") >"$logs/$n" 2>&1 &
-          jobs="$jobs $!:$n:$dir"
+          (cd "$root/$dir" && eval "$cmd") </dev/null >"$work/$n.log" 2>&1 &
+          echo "$!" >"$work/$n.pid"
         else
           echo "== $dir"
-          (cd "$root/$dir" && eval "$cmd") || status=1
+          (cd "$root/$dir" && eval "$cmd") </dev/null || status=1
         fi
-      done
-      for job in $jobs; do
-        rest=${job#*:}
-        echo "== ${rest#*:}"
-        wait "${job%%:*}" || status=1
-        cat "$logs/${rest%%:*}"
-      done
-      rm -rf "$logs"
+      done <"$work/dirs"
+      if [ "$parallel" = true ]; then
+        n=0
+        while IFS= read -r dir; do
+          n=$((n + 1))
+          echo "== $dir"
+          wait "$(cat "$work/$n.pid")" || status=1
+          cat "$work/$n.log"
+        done <"$work/dirs"
+      fi
+      rm -rf "$work"
       return $status
     }
 
@@ -135,14 +155,18 @@ lint: &lint
         done
         exit $status
     check-case-conflict: # 大文字・小文字だけが違うパス (macOS や Windows では同じファイルになる)。ディレクトリも見る
+      # 新しく足したパスが関わるものだけで失敗する (前からあるものでは、関係の無いコミットまで止めない)
       run: |
-        conflicts=$(git ls-files | awk -F/ '{ p = $1; print p; for (i = 2; i <= NF; i++) { p = p "/" $i; print p } }' |
-          sort -u | sort -f | uniq -di)
-        if [ -n "$conflicts" ]; then
-          echo "大文字・小文字だけが違うパスがあります:"
-          echo "$conflicts"
-          exit 1
-        fi
+        prefixes() { awk -F/ '{ p = $1; print p; for (i = 2; i <= NF; i++) { p = p "/" $i; print p } }'; }
+        all=$(git -c core.quotePath=false ls-files | prefixes | sort -u)
+        conflicts=$(echo "$all" | awk '{ print tolower($0) }' | sort | uniq -d)
+        [ -n "$conflicts" ] || exit 0
+        added=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=AR | prefixes | awk '{ print tolower($0) }' | sort -u)
+        hits=$(echo "$added" | grep -Fx -e "$conflicts")
+        [ -n "$hits" ] || exit 0
+        echo "大文字・小文字だけが違うパスがあります:"
+        echo "$all" | grep -Fix -e "$hits"
+        exit 1
     check-executables-have-shebangs: # 実行権限のあるテキストファイルは #! で始める
       file_types:
         - text
@@ -160,12 +184,15 @@ lint: &lint
       run: |
         status=0
         links=$(git -c core.quotePath=false diff --cached --diff-filter=ACMR --no-renames --raw | awk -F '\t' '{ split($1, m, " "); if (m[2] == "120000") print $2 }')
-        for file in $links; do
+        while IFS= read -r file; do
+          [ -n "$file" ] || continue
           if [ ! -e "$file" ]; then
             echo "リンク先がありません: $file -> $(readlink "$file")"
             status=1
           fi
-        done
+        done <<EOF
+        $links
+        EOF
         exit $status
     detect-secrets:
       run: gitleaks git --pre-commit --staged --redact --no-banner
@@ -209,6 +236,7 @@ fix:
               for file in {staged_files}; do
                 if grep -qE '[[:blank:]]+$' "$file"; then
                   echo "Fixing $file"
-                  sed -i 's/[[:blank:]]*$//' "$file"
+                  # -i.bak は GNU と BSD (macOS) の両方の sed で使える
+                  sed -i.bak 's/[[:blank:]]*$//' "$file" && rm -f "$file.bak"
                 fi
               done

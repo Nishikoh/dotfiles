@@ -19,7 +19,7 @@ lint: &lint
     kube-linter:
       <<: *kube_config
       run: kube-linter lint {staged_files}
-    helm-lint: # ファイルを含むチャート (Chart.yaml のあるディレクトリ) ごとに動かす
+    helm-lint: # ファイルを含むチャート (Chart.yaml のあるディレクトリ) ごとに動かす ({each_dir} は util.yaml)
       glob:
         - "Chart.yaml"
         - "*/Chart.yaml"
@@ -27,16 +27,8 @@ lint: &lint
         - "values*.{yaml,yml}"
         - "*/values*.{yaml,yml}"
       run: |
-        status=0
-        charts=$(for file in {staged_files}; do
-          dir=$(dirname "$file")
-          while [ "$dir" != . ] && [ ! -f "$dir/Chart.yaml" ]; do dir=$(dirname "$dir"); done
-          if [ -f "$dir/Chart.yaml" ]; then echo "$dir"; fi
-        done | sort -u)
-        for chart in $charts; do
-          helm lint "$chart" || status=1
-        done
-        exit $status
+        {each_dir}
+        each_dir -m Chart.yaml 'helm lint .' {staged_files}
 # クラスタを調べる trivy k8s は lint に向かないのでやめた。マニフェストの設定ミスは trivy (util.yaml。lh run lint で動く) が見る
 # TODO:
 # https://github.com/Checkmarx/kics

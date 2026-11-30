@@ -10,7 +10,7 @@ bootstrap:
         TENV_AUTO_INSTALL: "true"
       run: |
         {each_dir}
-        each_dir -p terraform init -- {files}
+        each_dir -p 'terraform init' {files}
       files: git ls-files
 
 # TODO: filter by pants
@@ -31,12 +31,12 @@ lint: &lint
       glob: *tf_entry_point
       run: |
         {each_dir}
-        each_dir -p terraform validate -no-color -- {staged_files}
+        each_dir -p 'terraform validate -no-color' {staged_files}
     tflint: # TODO: https://future-architect.github.io/articles/20211223a/
       glob: *tf_file
       run: |
         {each_dir}
-        each_dir tflint -- {staged_files}
+        each_dir 'tflint' {staged_files}
       env: *env
       # 設定ミスは trivy (util.yaml。lh run lint で動く) も見る
 
@@ -59,6 +59,6 @@ fix:
                 - name: tflint
                   run: |
                     {each_dir}
-                    each_dir tflint --fix -- {staged_files}
+                    each_dir 'tflint --fix' {staged_files}
                   glob: *tf_file
                   env: *env
