@@ -81,7 +81,7 @@
     [
       {
         "id": "716cafe4-33dc-4f7e-857f-09b9ca3e4211",
-        "type": "git-root-dir",
+        "type": "git-origin-repo",
         "color": "ansi256:249"
       },
       {
@@ -93,6 +93,18 @@
       {
         "id": "19f2901a-7d26-46ab-8009-665bdc5e5cc7",
         "type": "git-worktree",
+        "color": "ansi256:244",
+        "rawValue": true
+      },
+      {
+        "id": "2dcf1298-ce78-4103-8c78-b35be8cea6e5",
+        "type": "separator",
+        "character": "│",
+        "color": "ansi256:238"
+      },
+      {
+        "id": "346ef9ca-b8e9-4007-9949-1670f15443d1",
+        "type": "worktree-branch",
         "color": "ansi256:244",
         "rawValue": true
       },
