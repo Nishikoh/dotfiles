@@ -5,7 +5,8 @@
 [tools]
 bat = "latest"
 fd = "latest"
-lefthook = "latest"
+# 待つ日数をここにも書く理由は config.toml の bun のコメントを参照 (node も同じ)
+lefthook = { version = "latest", minimum_release_age = "10d" }
 jq = "latest"
 starship = "latest"
 delta = "latest"
@@ -19,7 +20,7 @@ helix = "latest"
 eza = "latest"
 argc = "latest"
 yq = "latest"
-node = "latest"
+node = { version = "latest", minimum_release_age = "10d" }
 # jj = "latest"
 # 0.82.0 は署名した workflow の ref が aqua の期待と違い、cosign の検証で入らない。0.83.0 は入るが minimum_release_age (10d) で
 # 2026-12-01 まで選ばれず、latest だと 0.82.0 になる。2026-12-01 以降に latest に戻す

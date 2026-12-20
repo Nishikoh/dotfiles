@@ -1,7 +1,9 @@
 [tools]
-bun = "latest"
+# 開発やテストの結果に影響する bun・uv (と mise.toml の lefthook・node) は、ツールごとにも待つ日数を書く。omarchy update と mup は
+# MISE_MINIMUM_RELEASE_AGE=0 で mise up を実行し、下の [settings] の minimum_release_age を無効にするが、ツールごとの指定は残る
+bun = { version = "latest", minimum_release_age = "10d" }
 gh = "latest"
-uv = "latest"
+uv = { version = "latest", minimum_release_age = "10d" }
 claude = "latest"
 codex = "latest"
 
