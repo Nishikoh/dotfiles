@@ -23,6 +23,7 @@
 #   - clone 済みのリポジトリで 2 回目の `mise bootstrap` をしても失敗しない（冪等である）ことを確かめる。
 #   - 以前の手順でセットアップしたマシンの状態を再現し、README の clone 手順 (--dry-run を含む) が通ることを確かめる。
 #   - README の「最小構成のマシン」の手順で、プリセットのツールだけが入ることを確かめる。
+#   - Docker Hub のミラーを daemon.json に足す処理を、偽物の dockerd と systemctl で確かめる (コンテナに Docker は無い)。
 set -euo pipefail
 
 # git の hook などから呼ばれて GIT_DIR などが設定されていると、スナップショットの git init が
@@ -781,6 +782,159 @@ test -z "$(git -C "$dotfiles" status --porcelain)" || { git -C "$dotfiles" statu
 echo "::: OK"
 '
 
+# Docker Hub のミラー (bootstrap/docker-registry-mirror.sh)。コンテナに Docker は無いので、偽物の dockerd と systemctl を置く
+# shellcheck disable=SC2016 # コンテナ内で展開する
+docker_mirror_script='
+set -euo pipefail
+dotfiles=~/setup/dotfiles
+config=/etc/docker/daemon.json
+url=https://mirror.gcr.io
+ng() { echo "NG: $1"; exit 1; }
+
+echo "::: Docker のミラー: dockerd が無ければ何もしない"
+mise bootstrap --from /src --from-dir "$dotfiles" --yes --skip tools,task
+test ! -e /etc/docker || ng "dockerd が無いのに /etc/docker を作った"
+cd "$dotfiles"
+mirror_sh() { bash bootstrap/docker-registry-mirror.sh; }
+
+# --validate は JSON のオブジェクトなら通す (/tmp/invalid があれば失敗する)。systemctl は引数を記録する
+# (記録は /tmp に置かない。sticky なディレクトリにあるほかのユーザーのファイルには、sudo でも書けない (fs.protected_regular))
+sudo install -d -m 777 /opt/stub
+sudo tee /usr/local/bin/dockerd >/dev/null <<"STUB"
+#!/bin/sh
+[ "$1 $2" = "--validate --config-file" ] || { echo "unexpected: $*" >&2; exit 2; }
+[ ! -e /tmp/invalid ] || { echo "fake validate error" >&2; exit 1; }
+jq -e "type == \"object\"" "$3" >/dev/null
+STUB
+sudo tee /usr/local/bin/systemctl >/dev/null <<"STUB"
+#!/bin/sh
+echo "$*" >>/opt/stub/systemctl.log
+case "$1" in
+cat) cat /tmp/unit ;;
+is-active) [ -e /tmp/active ] ;;
+reload) [ ! -e /tmp/reload-fails ] ;;
+esac
+STUB
+sudo chmod 755 /usr/local/bin/dockerd /usr/local/bin/systemctl
+install -m 666 /dev/null /opt/stub/systemctl.log
+echo "ExecStart=/usr/bin/dockerd -H fd://" >/tmp/unit
+reloads() { grep -cxF "reload docker.service" /opt/stub/systemctl.log || true; }
+
+echo "::: Docker のミラー: daemon.json が無ければ作り、動いていない Docker は reload しない"
+mise bootstrap --yes --skip tools,task
+test "$(jq -c . "$config")" = "{\"registry-mirrors\":[\"$url\"]}" || ng "daemon.json の中身が違う: $(cat "$config")"
+test "$(stat -c %U:%a "$config")" = root:644
+test "$(reloads)" = 0 || ng "動いていない Docker を reload した"
+
+echo "::: Docker のミラー: 2 回目は何もせず、sudo も使わない"
+touch /tmp/active
+before="$(stat -c "%i %y" "$config")"
+mise bootstrap --yes --skip tools,task
+mkdir /tmp/no-sudo
+printf "#!/bin/sh\necho sudo >>/tmp/sudo.log\nexit 1\n" >/tmp/no-sudo/sudo
+chmod +x /tmp/no-sudo/sudo
+test -z "$(PATH="/tmp/no-sudo:$PATH" mirror_sh 2>&1)" || ng "足してあるのに何か表示した"
+test ! -e /tmp/sudo.log || ng "足してあるのに sudo を使った"
+test "$(stat -c "%i %y" "$config")" = "$before" || ng "足してあるのに書き換えた"
+test ! -e "$config.bak" || ng "足してあるのにバックアップを作った"
+test "$(reloads)" = 0 || ng "足してあるのに reload した"
+# 末尾に / があるものも同じとみなす
+echo "{\"registry-mirrors\": [\"$url/\"]}" | sudo tee "$config" >/dev/null
+test -z "$(mirror_sh 2>&1)" || ng "末尾に / があるミラーを別のものとみなした"
+
+echo "::: Docker のミラー: ほかの設定・ミラー・権限を残して足し、動いている Docker を reload する"
+echo "{\"dns\": [\"172.17.0.1\"], \"registry-mirrors\": [\"https://example.test\"], \"bip\": \"172.17.0.1/16\"}" | sudo tee "$config" >/dev/null
+sudo chmod 664 "$config"
+cp "$config" /tmp/original.json
+mise bootstrap --yes --skip tools,task
+test "$(jq -c . "$config")" = "{\"dns\":[\"172.17.0.1\"],\"registry-mirrors\":[\"https://example.test\",\"$url\"],\"bip\":\"172.17.0.1/16\"}" || ng "ほかの設定が変わった: $(cat "$config")"
+test "$(stat -c %U:%a "$config")" = root:664 || ng "権限が変わった"
+cmp /tmp/original.json "$config.bak"
+test "$(reloads)" = 1 || ng "reload した回数が違う: $(reloads)"
+# もう一度変えるときも、前のバックアップを消さない
+echo "{\"debug\": true}" | sudo tee "$config" >/dev/null
+mirror_sh
+test "$(jq -c . "$config.bak")" = "{\"debug\":true}"
+cmp /tmp/original.json "$config.bak.~1~"
+
+echo "::: Docker のミラー: 足せないときは、ファイルを変えずに失敗する"
+# 中身が $1 の daemon.json で失敗し、ファイルもバックアップも変わらず、reload もしない
+expect_stop() {
+	echo "$1" | sudo tee "$config" >/dev/null
+	local n
+	n="$(reloads)"
+	ls -l --time-style=full-iso /etc/docker >/tmp/ls-before
+	if mirror_sh 2>/tmp/err; then ng "失敗するはずが成功した: $1"; fi
+	grep -F "ファイルは変えていない" /tmp/err
+	test "$(cat "$config")" = "$1" || ng "失敗したのに書き換えた: $1"
+	ls -l --time-style=full-iso /etc/docker | diff /tmp/ls-before - || ng "失敗したのに /etc/docker が変わった: $1"
+	test "$(reloads)" = "$n" || ng "失敗したのに reload した: $1"
+}
+expect_stop "{ broken"
+expect_stop "[]"
+expect_stop "{\"registry-mirrors\": \"https://example.test\"}"
+touch /tmp/invalid
+expect_stop "{\"debug\": true}"
+grep -F "fake validate error" /tmp/err
+rm /tmp/invalid
+# bootstrap も失敗として終わるが、外しているツールの表示は済んでいる
+echo "{ broken" | sudo tee "$config" >/dev/null
+if mise bootstrap --yes --skip tools,task 2>&1 | tee /tmp/broken.log; then ng "壊れた daemon.json で bootstrap が成功した"; fi
+grep -F "外しているツール: " /tmp/broken.log
+
+echo "::: Docker のミラー: 空白だけの daemon.json にも足す"
+echo | sudo tee "$config" >/dev/null
+mirror_sh
+test "$(jq -c . "$config")" = "{\"registry-mirrors\":[\"$url\"]}" || ng "空白だけの daemon.json に足していない"
+
+echo "::: Docker のミラー: root しか読めない daemon.json も、中身と権限を残して足す"
+for modes in "700 644" "755 600"; do
+	read -r dir_mode file_mode <<<"$modes"
+	sudo rm -rf /etc/docker
+	sudo install -d -m "$dir_mode" /etc/docker
+	echo "{\"bip\": \"172.17.0.1/16\"}" | sudo tee "$config" >/dev/null
+	sudo chmod "$file_mode" "$config"
+	# sudo が失敗したら、無いものとして上書きせずに止まる
+	if PATH="/tmp/no-sudo:$PATH" mirror_sh 2>/tmp/err; then ng "読めないのに成功した ($modes)"; fi
+	grep -F "ファイルは変えていない" /tmp/err
+	mirror_sh
+	test "$(sudo jq -c . "$config")" = "{\"bip\":\"172.17.0.1/16\",\"registry-mirrors\":[\"$url\"]}" || ng "中身が違う ($modes): $(sudo cat "$config")"
+	test "$(sudo jq -c . "$config.bak")" = "{\"bip\":\"172.17.0.1/16\"}" || ng "バックアップが違う ($modes)"
+	test "$(sudo stat -c %U:%a "$config")" = "root:$file_mode" || ng "権限が変わった ($modes)"
+	test -z "$(mirror_sh 2>&1)" || ng "足してあるのに何かした ($modes)"
+done
+sudo rm -rf /etc/docker
+sudo install -d -m 755 /etc/docker
+
+echo "::: Docker のミラー: reload に失敗したら、手で反映する方法を示して失敗する"
+touch /tmp/reload-fails
+if mirror_sh 2>/tmp/err; then ng "reload に失敗したのに成功した"; fi
+grep -F "sudo systemctl reload docker" /tmp/err
+rm /tmp/reload-fails
+
+echo "::: Docker のミラー: dockerd の引数に --registry-mirror があれば足さない"
+echo "ExecStart=/usr/bin/dockerd --registry-mirror=https://example.test" >/tmp/unit
+echo "{\"debug\": true}" | sudo tee "$config" >/dev/null
+mirror_sh | grep -F "足さない"
+test "$(cat "$config")" = "{\"debug\": true}" || ng "引数と重なる設定を足した"
+# unit の外のファイルで渡す引数も見る
+for env_file in /etc/default/docker /opt/stub/docker.env; do
+	printf "EnvironmentFile=-/opt/stub/docker.env\nExecStart=/usr/bin/dockerd \$DOCKER_OPTS\n" >/tmp/unit
+	sudo mkdir -p /etc/default
+	echo "DOCKER_OPTS=\"--registry-mirror=https://example.test\"" | sudo tee "$env_file" >/dev/null
+	mirror_sh | grep -F "足さない"
+	test "$(cat "$config")" = "{\"debug\": true}" || ng "$env_file の引数と重なる設定を足した"
+	sudo rm "$env_file"
+done
+# コメントの中のものは引数ではないので足す
+echo "# DOCKER_OPTS=\"--registry-mirror=https://example.test\"" | sudo tee /etc/default/docker >/dev/null
+mirror_sh
+jq -e ".[\"registry-mirrors\"] == [\"$url\"]" "$config" >/dev/null || ng "コメントを引数とみなした"
+
+test -z "$(git status --porcelain)" || { git status --short; exit 1; }
+echo "::: OK"
+'
+
 for target in "${targets[@]}"; do
 	echo "===== ${target} ====="
 	image="dotfiles-bootstrap:${target}${image_suffix}"
@@ -812,4 +966,10 @@ for target in "${targets[@]}"; do
 		"${docker_git_env[@]}" \
 		-v "${snapshot}:/src:ro" \
 		"${image}" bash -c "${existing_script}"
+
+	echo "===== ${target} (Docker のミラー) ====="
+	docker run --rm \
+		"${docker_git_env[@]}" \
+		-v "${snapshot}:/src:ro" \
+		"${image}" bash -c "${docker_mirror_script}"
 done

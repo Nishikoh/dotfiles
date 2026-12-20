@@ -23,12 +23,14 @@ task.run_auto_install = false
 "apt:build-essential" = "latest" # rust (cargo) のリンカ
 "apt:libatomic1" = "latest"      # mise の node が必要とする
 "apt:gawk" = "latest"            # argc-completions が補完に使う
+"apt:jq" = "latest"              # bootstrap/docker-registry-mirror.sh が使う (mise の jq はツールを入れない実行では無い)
 "pacman:zsh" = "latest"
 "pacman:git" = "latest"
 "pacman:curl" = "latest"
 "pacman:vim" = "latest"
 "pacman:base-devel" = "latest"   # rust (cargo) のリンカ
 "pacman:gawk" = "latest"         # argc-completions が補完に使う
+"pacman:jq" = "latest"           # bootstrap/docker-registry-mirror.sh が使う
 
 # codex は ~/.codex/config.toml に trust などを書き込むので、共有設定は System 設定に置く。
 # ユーザー設定をリポジトリに symlink すると、codex の自動更新も Git の差分になる。
@@ -110,8 +112,13 @@ post-dotfiles = [
 # 選んだプリセット (conf.d/preset.toml) のリンクが切れていたら、すべてのツールを入れてしまう前に止める。
 # リンクが切れると mise は何も言わずに許可リストなしに戻るため
 pre-tools = "bash '{{config_root}}/bootstrap/tools.sh' check"
-# 外しているツール (disable_tools) か許可リスト (enable_tools) を最後に表示する。入らなかったツールは実行しても command not found になるだけなので
-final = "bash '{{config_root}}/bootstrap/tools.sh' summary"
+final = [
+  # 外しているツール (disable_tools) か許可リスト (enable_tools) を最後に表示する。入らなかったツールは実行しても command not found になるだけなので
+  "bash '{{config_root}}/bootstrap/tools.sh' summary",
+  # Docker Hub のミラーを /etc/docker/daemon.json に足す (dockerd が無いマシンと、もう足してあるマシンでは何もしない)。
+  # 失敗すると後の hook が動かないので、上の表示より後に置く
+  "bash '{{config_root}}/bootstrap/docker-registry-mirror.sh'",
+]
 
 # mise bootstrap の最後に毎回実行される
 [tasks.bootstrap]
