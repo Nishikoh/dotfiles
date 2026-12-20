@@ -13,6 +13,7 @@
 | ruff・rumdl の既定の設定 (プロジェクトに設定が無いときに使われる) | [.config/ruff/ruff.toml](.config/ruff/ruff.toml)・[.config/rumdl/rumdl.toml](.config/rumdl/rumdl.toml) (`~/.config/` にリンクされる) |
 | git の hook (lefthook) | [lefthook/](lefthook/) ([git の hook](#git-の-hook-lefthook)) |
 | codex の設定 | [etc/codex/config.toml](etc/codex/config.toml) (`/etc/codex/config.toml` にコピーされる) |
+| Docker Hub のミラー (`mirror.gcr.io`) | [bootstrap/docker-registry-mirror.sh](bootstrap/docker-registry-mirror.sh) (`/etc/docker/daemon.json` の `registry-mirrors` に足す。[Docker Hub のミラー](#docker-hub-のミラー)) |
 
 ## 新しいマシン
 
@@ -39,7 +40,7 @@ curl https://mise.run | sh
 ```
 
 - clone 先は `~/setup/dotfiles` にする。zsh の設定がこのパスを前提にしている
-- OS パッケージと `/etc/codex` を入れるときに sudo のパスワードを聞かれる (`--yes` が省くのは mise の確認だけ)
+- OS パッケージと `/etc/codex` を入れるときと、`/etc/docker/daemon.json` を変えるときに sudo のパスワードを聞かれる (`--yes` が省くのは mise の確認だけ)
 - ツールのインストールで GitHub API のレート制限に当たったら、`GITHUB_TOKEN` を設定して再実行する
 - 使うツールが少ないマシンは、先に [最小構成のマシン](#最小構成のマシン) を読む
 
@@ -106,6 +107,16 @@ mise run dot:add ~/.config/foo
 - symlink で配置したファイルは、`~/.config` 側で編集してもリポジトリに反映される
 - ccstatusline の設定は、端末で `ccstatusline` を実行して開く TUI で変える (保存するとリポジトリのファイルが書き換わる)。TUI は末尾に改行を付けずに保存するので、コミットの前に足す (コミット時の hook が止める)。ccstatusline の版が上がって設定の形式が変わると、読み込み時に変換され、TUI で保存したとき (移行が通知メッセージを足す版では、ステータスラインを表示したときにも) ファイルが書き換わる。`mise upgrade` の後に差分が出たら、中身を確かめてコミットする (TUI で保存したときは、元のファイルが `~/.config/ccstatusline/settings.json.v<N>.bak` に残る)。TUI の「Install to Claude Code」は `.claude/settings.json` も書き換える (下の幅による切り替えが消える)
 - ステータスラインは端末の幅で設定を切り替える。`.claude/settings.json` の `statusLine.command` が、Claude Code の渡す `COLUMNS` が 64 以下 (herdr の `mobile_width_threshold` の既定値。これ以下で herdr がモバイル表示になる) のとき `mobile.json` を、それ以外は `settings.json` を読ませる。`mobile.json` が読めないときは `settings.json` を使う (無いパスを `--config` に渡すと、ccstatusline がそこに既定の設定を作るため)。パソコン用は 2 行、狭い画面用は 4 行 (大事な項目が各行の左端に来るように分ける) で、項目のまとまりと並び順 (コンテキスト・キャッシュ → 5 時間枠と週の使用量 → モデル・effort → リポジトリ・PR) はそろえている。狭い画面用を TUI で直すときは `ccstatusline --config ~/.config/ccstatusline/mobile.json` で開く。hook が要る widget (Skills) を足すと、TUI が足す hook (`<statusLine のコマンド> --hook`) はこの `sh -c` の形では ccstatusline に `--hook` が届かないので、コマンドを直す
+
+## Docker Hub のミラー
+
+`dockerd` があるマシンでは、bootstrap の最後に [bootstrap/docker-registry-mirror.sh](bootstrap/docker-registry-mirror.sh) が `/etc/docker/daemon.json` の `registry-mirrors` に `https://mirror.gcr.io` を足し、Docker が動いていれば reload する (コンテナは止まらない)。ほかの設定とミラーは残し、元のファイルは `daemon.json.bak` に残す。足せないとき (JSON が壊れているなど) は、ファイルを変えずに bootstrap がエラーで終わる。dockerd の引数に `--registry-mirror` があるマシンでは足さない (重なると dockerd が起動しなくなる)。
+
+- この dotfiles は Docker を入れない。後から Docker を入れたマシンでは、もう一度 `mise bootstrap` を実行する
+- WSL で Docker Desktop を使うマシンは対象外 (設定は Windows 側の Docker Desktop にある)
+- 効くのは Docker Hub のイメージだけ (`ghcr.io` などには効かない)。ミラーに無いイメージは Docker Hub から直接取得する
+- `--dry-run` は hook を実行しないので、この変更は表示されない
+- 確認: `docker info --format '{{json .RegistryConfig.Mirrors}}'`
 
 ## たまに使うツール (lazy)
 
