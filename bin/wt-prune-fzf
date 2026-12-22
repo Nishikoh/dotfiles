@@ -1,0 +1,1 @@
+wt step prune --dry-run --format=json | jq -r '.[] | [.kind, (.branch // .path), .reason] | @tsv' | fzf --multi --delimiter='\t' --header='Tab: 選択 / Enter: 削除 / Esc: 中止' | cut -f2 | xargs -r -d '\n' wt remove
