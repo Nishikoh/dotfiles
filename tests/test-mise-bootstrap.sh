@@ -731,6 +731,9 @@ echo "::: 既存マシン: legacy-v1 に固定していた argc-completions も 
 fake_home=/tmp/fake-home-argc
 clone_argc_v1 "$fake_home"
 repo="$fake_home/setup/argc-completions"
+# git fetch が裏で始める maintenance (repack) が終わる前に最後の rm -rf をすると、消している途中でファイルが増えて
+# 「Directory not empty」で失敗することがあるので、裏ではなく fetch の中で終わらせる
+git -C "$repo" config maintenance.autoDetach false
 git -C "$repo" remote set-branches --add origin legacy-v1
 git -C "$repo" fetch -q origin legacy-v1
 git -C "$repo" checkout -q -b legacy-v1 --track origin/legacy-v1
