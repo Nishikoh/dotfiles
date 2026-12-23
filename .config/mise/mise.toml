@@ -31,7 +31,7 @@ claude = "latest"
 # Claude Code の statusLine (.claude/settings.json) が呼ぶ。設定は .config/ccstatusline/settings.json。npm.bun = true なので bun で入る
 "npm:ccstatusline" = "latest"
 # mise-completions-sync は zsh の補完を書き出す (置き場所は zsh/03completion.zsh の fpath)。入れたときと更新したときはここの postinstall で、
-# ほかのツールを入れたときは下の [hooks] の postinstall で書き出す
+# ほかのツールを入れたときは下の [hooks] の postinstall で、入れたツールの分だけ書き出す
 "github:alltuner/mise-completions-sync" = { version = "latest", postinstall = "misecompsync --shell zsh" }
 
 # たまに使うツール (lazy)。bootstrap (mise install) と mise upgrade では入れず、最初にコマンドを実行したときに shim から入れる。
@@ -99,7 +99,9 @@ rust = { version = "latest", lazy = true }
 [settings]
 experimental = true
 
+# --new-only は、今回入れたツール (mise が MISE_INSTALLED_TOOLS で渡す) の補完だけを書き出す。付けないと、misecompsync が補完を出せない
+# claude や codex を更新しただけでも、入っているツールすべての補完を書き出し直す。消えた補完を作り直すときは misecompsync --shell zsh を実行する。
 # misecompsync が無い (最小構成のマシンなど) ときや失敗したときは警告が出るだけで、mise install は失敗しない。
 # --quiet は 0.5.21 から (minimum_release_age で 0.5.20 が選ばれると、知らない引数として失敗する)
 [hooks]
-postinstall = "misecompsync --shell zsh"
+postinstall = "misecompsync --shell zsh --new-only"
