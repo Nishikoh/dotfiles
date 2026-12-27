@@ -71,7 +71,7 @@ function y() {
 	rm -f -- "$tmp"
 }
 
-heavy() { systemd-run --user --scope -q -p CPUQuota=1200% -p MemoryMax=12G -- "$@"; }
+heavy() { systemd-run --user --scope -q -p CPUQuota=1200% -p MemoryMax=12G -p MemorySwapMax=0 -- "$@"; }
 
 # fzf-diff() {
 #   preview="git diff $@ --color=always -- {-1} | delta"
