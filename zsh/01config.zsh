@@ -67,6 +67,12 @@ setopt correct
 # コマンドライン全てのスペルチェックをする
 setopt correct_all
 
+# エージェントが開いた herdr のペインではスペルチェックをしない (送られたコマンドが、答えを待って止まるため)。
+# 印は、エージェントの側が herdr に --env ZSH_NO_CORRECT=1 を付けて渡す。人が開いたペインには無い
+if [[ "${ZSH_NO_CORRECT:-}" == 1 ]]; then
+  unsetopt correct correct_all
+fi
+
 # 上書きリダイレクトの禁止
 setopt no_clobber
 
